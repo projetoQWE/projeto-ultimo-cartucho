@@ -30,21 +30,29 @@ export function escolherModo(modo: 'auto' | 'rapido' | 'avancado', texto: string
   return 'rapido';
 }
 
-export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancado'; nome: string; estilo: string; turnos: Turno[]; sinal?: AbortSignal }): Promise<{ texto: string; modelo: string }> {
+export type Fonte = { titulo: string; url: string };
+
+export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancado'; nome: string; estilo: string; turnos: Turno[]; sinal?: AbortSignal; internet?: boolean }): Promise<{ texto: string; modelo: string; fontes: Fonte[]; pesquisou: boolean }> {
+  let internet = !!opts.internet;
   const instrucao =
     `Você é ${opts.nome}, o assistente do Orion AI, um app que conversa, pesquisa, programa, cria imagens e ajuda a criar jogos. ` +
     'Responda sempre em português do Brasil, com clareza e sem enrolar. ' +
     (ESTILOS[opts.estilo] || ESTILOS.adaptavel) +
-    ' Se não souber algo, diga que não sabe. Você ainda não consegue pesquisar na internet nem gerar imagens.';
+    ' Se não souber algo, diga que não sabe. Você ainda não consegue gerar imagens.';
+  const sobreInternet = (on: boolean) => on
+    ? ' Você pode pesquisar na internet com a Busca Google: use quando a pergunta precisar de informação atual (notícias, preços, placares, datas, clima, lançamentos).'
+    : ' A pesquisa na internet está desligada; se precisar de informação atual, avise que ela pode estar desatualizada.';
 
   let ultimo: ErroIA | null = null;
-  for (const modelo of MODELOS[opts.modo]) {
+  const fila = [...MODELOS[opts.modo]];
+  for (let i = 0; i < fila.length; i++) {
+    const modelo = fila[i];
     let r: Response;
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.chave },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: instrucao }] }, contents: opts.turnos }),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: instrucao + sobreInternet(internet) }] }, contents: opts.turnos, ...(internet ? { tools: [{ google_search: {} }] } : {}) }),
         signal: opts.sinal,
       });
     } catch (e) {
@@ -55,6 +63,8 @@ export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancad
     const j: any = await r.json().catch(() => ({}));
     if (!r.ok) {
       const msg: string = j?.error?.message || '';
+      // Se a pesquisa não for aceita (ou a cota dela acabou), tenta de novo sem pesquisa.
+      if (internet && (r.status === 429 || (r.status === 400 && !/api key|API_KEY/i.test(msg)) || r.status === 403 && /search|ground|tool/i.test(msg))) { internet = false; i--; continue; }
       if (r.status === 429) throw new ErroIA('A cota gratuita do Gemini acabou por agora. Espere um pouco e tente de novo.', 'cota');
       if (r.status === 400 && /api key|API_KEY/i.test(msg)) throw new ErroIA('A chave do Gemini não é válida. Confira em Configurações → Inteligência.', 'chave');
       if (r.status === 401 || r.status === 403) throw new ErroIA('A chave do Gemini foi recusada. Confira em Configurações → Inteligência.', 'chave');
@@ -66,7 +76,13 @@ export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancad
       const motivo = j?.promptFeedback?.blockReason || j?.candidates?.[0]?.finishReason;
       throw new ErroIA(motivo === 'SAFETY' || motivo ? 'O Gemini não quis responder essa mensagem.' : 'O Gemini não devolveu resposta.', 'outro');
     }
-    return { texto, modelo };
+    const vistos = new Set<string>();
+    const fontes: Fonte[] = [];
+    for (const c of j?.candidates?.[0]?.groundingMetadata?.groundingChunks || []) {
+      const url = c?.web?.uri; if (typeof url !== 'string' || !/^https:\/\//.test(url) || vistos.has(url)) continue;
+      vistos.add(url); fontes.push({ titulo: String(c.web.title || new URL(url).hostname).slice(0, 80), url });
+    }
+    return { texto, modelo, fontes: fontes.slice(0, 6), pesquisou: internet };
   }
   throw ultimo || new ErroIA('Não consegui falar com o Gemini.', 'outro');
 }

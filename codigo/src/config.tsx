@@ -19,7 +19,7 @@ const CATS: Cat[] = [
   { id: 'notificacoes', nome: 'Notificações', chaves: 'avisos alertas', etapa: 10 },
   { id: 'idiomas', nome: 'Idiomas', chaves: 'idioma língua inglês espanhol francês alemão japonês português' },
   { id: 'sincronizacao', nome: 'Sincronização', chaves: 'sincronizar nuvem dispositivos', etapa: 11 },
-  { id: 'internet', nome: 'Internet', chaves: 'pesquisa automática busca', etapa: 4 },
+  { id: 'internet', nome: 'Internet', chaves: 'pesquisa automática busca google notícias atual' },
   { id: 'offline', nome: 'Modo offline', chaves: 'sem internet conexão offline' },
   { id: 'jogos', nome: 'Jogos', chaves: 'motor exportação estúdio', etapa: 8 },
   { id: 'imagens', nome: 'Imagens', chaves: 'gerar estilo', etapa: 7 },
@@ -34,7 +34,6 @@ const PREVISTO: Record<string, string[]> = {
   memoria: ['Consultar o que o Orion lembra', 'Editar e corrigir lembranças', 'Apagar lembranças', 'Desligar a memória automática'],
   notificacoes: ['Projetos e criações concluídas', 'Tarefas em segundo plano', 'Sincronização', 'Avisos importantes'],
   sincronizacao: ['Sincronização automática ou manual', 'Aviso de alterações pendentes', 'Conversas, memória, projetos, arquivos e configurações'],
-  internet: ['Pesquisa só quando você pedir', 'Pesquisa automática quando precisar de informação atual'],
   jogos: ['Qualidade da prévia', 'Formato de exportação padrão', 'Pasta padrão dos projetos'],
   imagens: ['Estilo padrão', 'Tamanho padrão', 'Onde salvar as imagens'],
   arquivos: ['Criar PDFs, planilhas e apresentações', 'Abrir e editar arquivos', 'Organizar pastas'],
@@ -80,6 +79,17 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
   }
 
   if (id === 'inteligencia') return <Inteligencia />;
+
+  if (id === 'internet') {
+    return (
+      <>
+        <Linha titulo="Pesquisar na internet" desc="O Orion pesquisa no Google quando a pergunta precisa de informação atual, e mostra os links usados.">
+          <Alternador rotulo="Pesquisar na internet" ligado={e.internet} aoMudar={v => set(s => ({ ...s, internet: v }))} />
+        </Linha>
+        <p className="sub nota">A pesquisa gasta a cota gratuita do Gemini. Se ela não estiver disponível na sua chave, o Orion responde sem pesquisar.</p>
+      </>
+    );
+  }
 
   if (id === 'aparencia') {
     const cores: { id: typeof e.cor; nome: string }[] = [{ id: 'azul', nome: 'Azul' }, { id: 'ciano', nome: 'Ciano' }, { id: 'roxo', nome: 'Roxo' }, { id: 'verde', nome: 'Verde' }];
@@ -215,9 +225,10 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
   if (id === 'atualizacoes') {
     return (
       <>
-        <Linha titulo="Versão"><b>0.2.0 · Etapa 1 + respostas com Gemini</b></Linha>
+        <Linha titulo="Versão"><b>0.3.0 · respostas com Gemini e internet</b></Linha>
         <div className="lc-titulo espaco">Novidades desta versão</div>
         <ul className="lista-prevista">
+          <li>Pesquisa na internet com a Busca Google, com os links usados (Configurações → Internet)</li>
           <li>O Orion responde usando a sua chave do Gemini (Configurações → Inteligência)</li>
           <li>Ler imagens anexadas, botão para parar a resposta</li>
           <li>Interface completa com menu lateral no computador e menu inferior no celular</li>

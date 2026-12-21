@@ -166,7 +166,10 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
     if (modo === '404' && u.includes('3.5')) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     if (modo === 'chave') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } }) });
     if (modo === 'cota') return r.fulfill({ status: 429, contentType: 'application/json', body: '{}' });
-    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Olá! Sou o **Orion**.\n- item um\n```js\nconsole.log(1)\n```' }] } }] }) });
+    const corpo = r.request().postDataJSON();
+    if (modo === 'semBusca' && corpo.tools) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Search grounding is not supported.' } }) });
+    const gm = corpo.tools ? { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://exemplo.com/noticia', title: 'exemplo.com' } }, { web: { uri: 'javascript:alert(1)', title: 'mau' } }] } } : {};
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Olá! Sou o **Orion**.\n- item um\n```js\nconsole.log(1)\n```' }] }, ...gm }] }) });
   });
   // sem chave
   await p.locator('textarea').fill('Oi');
@@ -194,6 +197,9 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   check(await p.locator('.msg.orion pre').count() === 1, 'bloco de código na resposta');
   check(pedidos.at(-1).u.includes('flash-lite'), 'mensagem curta usa modo rápido');
   check(pedidos.at(-1).corpo.contents.length >= 2, 'manda o histórico da conversa');
+  check(!!pedidos.at(-1).corpo.tools, 'pesquisa na internet ligada');
+  check(await p.locator('.msg.orion .fonte').count() === 1, 'mostra só links seguros das fontes');
+  check(await p.locator('.msg.orion .fonte').first().getAttribute('href') === 'https://exemplo.com/noticia', 'link da fonte certo');
   await p.locator('textarea').fill('crie um código em javascript para um jogo');
   await p.locator('textarea').press('Enter');
   await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 2);
@@ -205,10 +211,16 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   await p.locator('.icone-btn.enviar').tap();
   await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 3);
   check(pedidos.at(-1).corpo.contents.at(-1).parts.some(x => x.inlineData && x.inlineData.mimeType === 'image/png'), 'imagem vai para o Gemini');
+  // pesquisa não aceita -> responde sem pesquisar
+  modo = 'semBusca';
+  const antes = await p.locator('.msg.orion:not(.pensando)').count();
+  await p.locator('textarea').fill('qual a notícia de hoje'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(n => document.querySelectorAll('.msg.orion:not(.pensando)').length === n + 1, antes);
+  check(!pedidos.at(-1).corpo.tools, 'sem pesquisa, tenta de novo e responde');
   // 404 -> modelo reserva
   modo = '404';
   await p.locator('textarea').fill('teste reserva'); await p.locator('textarea').press('Enter');
-  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 4);
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 5);
   check((await p.locator('.msg.orion:not(.pensando)').last().innerText()).includes('2.5'), 'usa modelo reserva se o novo não existir');
   // chave inválida
   modo = 'chave';
