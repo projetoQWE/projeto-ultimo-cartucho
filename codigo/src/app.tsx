@@ -29,7 +29,10 @@ function lerTela(): Tela {
 }
 
 function App() {
-  const { set } = useOrion();
+  const { set, sessao, nuvem } = useOrion();
+  const nomeUsuario = sessao ? (sessao.nome || sessao.email) : 'Visitante';
+  const abrirConta = () => { try { sessionStorage.setItem('orion_abrir', 'conta'); } catch { /* */ } setRev(r => r + 1); ir('config'); };
+  const [rev, setRev] = useState(0);
   const [tela, setTela] = useState<Tela>(lerTela);
   const [mais, setMais] = useState(false);
 
@@ -49,7 +52,7 @@ function App() {
   switch (tela) {
     case 'jogos': conteudo = <TelaJogos ir={ir} />; break;
     case 'projetos': conteudo = <TelaProjetos />; break;
-    case 'config': conteudo = <TelaConfig ir={ir} />; break;
+    case 'config': conteudo = <TelaConfig key={rev} ir={ir} />; break;
     case 'permissoes': conteudo = <TelaPermissoes />; break;
     case 'tarefas': conteudo = <TelaEmBreve titulo="Tarefas" desc="Trabalhos longos que continuam sozinhos." etapa={10} icone={<LuListChecks />} itens={['Executar tarefas na conversa ou em segundo plano', 'Acompanhar o progresso', 'Pausar, cancelar e retomar', 'Várias tarefas ao mesmo tempo', 'Aviso quando terminar']} />; break;
     case 'comunidade': conteudo = <TelaEmBreve titulo="Comunidade" desc="Compartilhe suas criações." etapa={13} icone={<LuUsers />} itens={['Publicações, comentários e curtidas', 'Perfis e seguidores', 'Galeria de projetos e jogos publicados', 'Pesquisa de pessoas e projetos', 'Denúncias e moderação', 'Configurações de privacidade']} />; break;
@@ -66,15 +69,15 @@ function App() {
           <div className="nav-divisor" />
           {EXTRAS.map(i => <button key={i.id} className={'nav-item ' + (tela === i.id ? 'ativo' : '')} aria-current={tela === i.id ? 'page' : undefined} onClick={() => ir(i.id)}>{i.icone}<span>{i.nome}</span></button>)}
         </nav>
-        <div className="usuario">
-          <div className="avatar-usuario">V</div>
-          <div><b>Visitante</b><small>Login chega na etapa 2</small></div>
-        </div>
+        <button className="usuario" onClick={abrirConta} data-testid="usuario-lateral">
+          <div className="avatar-usuario">{nomeUsuario.slice(0, 1).toUpperCase()}</div>
+          <div><b>{nomeUsuario}</b><small>{sessao ? (nuvem.fase === 'erro' ? 'Erro ao salvar na nuvem' : 'Salvo na nuvem') : 'Toque para entrar'}</small></div>
+        </button>
       </aside>
 
       <header className="topo-celular">
         <Logo />
-        <span className="etiqueta">Visitante</span>
+        <button className="etiqueta usuario-topo" onClick={abrirConta} data-testid="usuario-topo">{nomeUsuario}</button>
       </header>
 
       <main className="principal">{conteudo}</main>

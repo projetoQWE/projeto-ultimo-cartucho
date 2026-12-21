@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Sessao, lerSessao, lerRetornoDoEmail, baixarDados, enviarDados, sair as sairNuvem, ErroNuvem } from './nuvem';
 
 export type TipoProjeto = 'jogo' | 'imagem' | 'codigo' | 'documento';
 export type Projeto = { id: string; nome: string; tipo: TipoProjeto; favorito: boolean; criado: number; editado: number; pastas: string[] };
@@ -95,8 +96,27 @@ export const novoId = () => Math.random().toString(36).slice(2, 10) + Date.now()
 
 type Confirmacao = { titulo: string; texto: string; botao: string; perigo?: boolean };
 
+export type EstadoNuvem = { fase: 'desligada' | 'baixando' | 'salvando' | 'salvo' | 'erro'; em?: number; erro?: string };
+
+// Junta os dados deste aparelho com os da nuvem sem perder projetos nem conversas.
+function juntar(local: Estado, nuvem: Partial<Estado>): Estado {
+  const base = { ...local, ...nuvem, conversaAtual: local.conversaAtual, versao: 1 as const };
+  const porId = <T extends { id: string; editado: number }>(a: T[] = [], b: T[] = []) => {
+    const m = new Map<string, T>();
+    [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || x.editado > y.editado) m.set(x.id, x); });
+    return [...m.values()].sort((x, y) => y.editado - x.editado);
+  };
+  const vistos = new Set<string>();
+  const historico = [...(nuvem.historico || []), ...local.historico].filter(h => { const k = h.em + h.texto; if (vistos.has(k)) return false; vistos.add(k); return true; }).sort((a, b) => b.em - a.em).slice(0, 300);
+  return { ...base, projetos: porId(local.projetos, nuvem.projetos), conversas: porId(local.conversas, nuvem.conversas), historico, permissoes: { ...local.permissoes, ...(nuvem.permissoes || {}) }, permProjeto: { ...local.permProjeto, ...(nuvem.permProjeto || {}) } };
+}
+
 type Ctx = {
   e: Estado;
+  sessao: Sessao | null;
+  nuvem: EstadoNuvem;
+  aoEntrar: (s: Sessao) => Promise<void>;
+  aoSair: () => Promise<void>;
   set: (f: (e: Estado) => Estado) => void;
   toast: (t: string) => void;
   confirmar: (c: Confirmacao) => Promise<boolean>;
@@ -113,6 +133,53 @@ export function ProvedorOrion({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<{ id: string; t: string }[]>([]);
   const [conf, setConf] = useState<(Confirmacao & { res: (b: boolean) => void }) | null>(null);
   const primeira = useRef(true);
+  const [sessao, setSessao] = useState<Sessao | null>(lerSessao);
+  const [nuvem, setNuvem] = useState<EstadoNuvem>({ fase: lerSessao() ? 'baixando' : 'desligada' });
+  const pronto = useRef(false);
+  const temporizador = useRef<number | undefined>(undefined);
+
+  const sincronizar = async () => {
+    pronto.current = false;
+    setNuvem({ fase: 'baixando' });
+    try {
+      const d = await baixarDados();
+      if (d && d.estado && typeof d.estado === 'object') setE(local => juntar(local, d.estado));
+      pronto.current = true;
+      setE(x => ({ ...x })); // força um envio com tudo junto
+    } catch (err) {
+      pronto.current = true;
+      setNuvem({ fase: 'erro', erro: err instanceof ErroNuvem ? err.message : 'Não consegui falar com a nuvem.' });
+    }
+  };
+  const aoEntrar = async (s: Sessao) => { setSessao(s); await sincronizar(); };
+  const aoSair = async () => { pronto.current = false; await sairNuvem(); setSessao(null); setNuvem({ fase: 'desligada' }); };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await lerRetornoDoEmail();
+        if (r?.sessao) {
+          setSessao(r.sessao);
+          toast(r.tipo === 'recovery' ? 'Você entrou. Agora troque a sua senha em Configurações → Conta.' : 'E-mail confirmado! Você entrou na sua conta.');
+          if (r.tipo === 'recovery') { try { sessionStorage.setItem('orion_abrir', 'conta'); } catch { /* */ } location.hash = 'config'; }
+          await sincronizar();
+          return;
+        }
+      } catch (err) { toast(err instanceof ErroNuvem ? err.message : 'O link do e-mail não funcionou.'); }
+      if (lerSessao()) await sincronizar();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!sessao || !pronto.current) return;
+    window.clearTimeout(temporizador.current);
+    setNuvem(n => ({ ...n, fase: 'salvando' }));
+    temporizador.current = window.setTimeout(async () => {
+      try { await enviarDados(e); setNuvem({ fase: 'salvo', em: Date.now() }); }
+      catch (err) { setNuvem({ fase: 'erro', erro: err instanceof ErroNuvem ? err.message : 'Não consegui salvar na nuvem.' }); }
+    }, 1500);
+  }, [e, sessao]);
 
   useEffect(() => {
     if (primeira.current) { primeira.current = false; return; }
@@ -164,7 +231,7 @@ export function ProvedorOrion({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <Contexto.Provider value={{ e, set, toast, confirmar, nivel, executar, registrar }}>
+    <Contexto.Provider value={{ e, set, toast, confirmar, nivel, executar, registrar, sessao, nuvem, aoEntrar, aoSair }}>
       {children}
       <div className="toasts" aria-live="polite">
         {toasts.map(x => <div key={x.id} className="toast">{x.t}</div>)}

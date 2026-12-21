@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { LuSearch, LuChevronLeft, LuChevronRight, LuShield, LuLock, LuWifi, LuWifiOff, LuDownload, LuTrash2, LuSettings, LuListChecks, LuKeyRound, LuEye, LuEyeOff, LuExternalLink } from 'react-icons/lu';
 import { useOrion, ACOES, Nivel, padrao, baixar, tempoAtras, lerChaveGemini, salvarChaveGemini } from './estado';
 import { perguntar, ErroIA } from './ia';
+import { criarConta, entrar, esqueciSenha, trocarSenha, ErroNuvem } from './nuvem';
 import { EmBreve, Orbita, Personagem } from './visuais';
 import type { Tela } from './app';
 
 type Cat = { id: string; nome: string; chaves: string; etapa?: number };
 const CATS: Cat[] = [
   { id: 'inteligencia', nome: 'Inteligência (chave do Gemini)', chaves: 'ia gemini chave api responder cérebro google' },
-  { id: 'conta', nome: 'Conta', chaves: 'login entrar google apple email visitante', etapa: 2 },
+  { id: 'conta', nome: 'Conta', chaves: 'login entrar criar conta email senha sair visitante nuvem' },
   { id: 'seguranca', nome: 'Segurança', chaves: 'senha duas etapas sessões dispositivos recuperação', etapa: 2 },
   { id: 'aparencia', nome: 'Aparência', chaves: 'cor tema animações órbita personagem visual' },
   { id: 'voz', nome: 'Voz e áudio', chaves: 'voz feminina masculina microfone falar ouvir' },
@@ -28,7 +29,6 @@ const CATS: Cat[] = [
 ];
 
 const PREVISTO: Record<string, string[]> = {
-  conta: ['Entrar com Google', 'Entrar com Apple', 'E-mail e senha', 'Levar o que fez como visitante para a conta'],
   seguranca: ['Autenticação em duas etapas', 'Lista de dispositivos e histórico de sessões', 'Encerrar sessões de longe', 'Recuperação de conta'],
   memoria: ['Consultar o que o Orion lembra', 'Editar e corrigir lembranças', 'Apagar lembranças', 'Desligar a memória automática'],
   notificacoes: ['Projetos e criações concluídas', 'Tarefas em segundo plano', 'Sincronização', 'Avisos importantes'],
@@ -70,13 +70,13 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
     return (
       <>
         {cat.etapa && <div className="cartao aviso-etapa"><EmBreve etapa={cat.etapa} /><p>Estas opções ainda não funcionam. Elas serão construídas na etapa {cat.etapa}.</p></div>}
-        {id === 'conta' && <div className="cartao"><b>Você está como visitante.</b><p className="sub">Tudo fica salvo só neste aparelho, neste navegador.</p></div>}
         <ul className="lista-prevista">{PREVISTO[id].map(x => <li key={x}>{x}</li>)}</ul>
       </>
     );
   }
 
   if (id === 'inteligencia') return <Inteligencia />;
+  if (id === 'conta') return <Conta />;
 
   if (id === 'internet') {
     return (
@@ -223,9 +223,10 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
   if (id === 'atualizacoes') {
     return (
       <>
-        <Linha titulo="Versão"><b>0.3.0 · respostas com Gemini e internet</b></Linha>
+        <Linha titulo="Versão"><b>0.4.0 · conta e nuvem</b></Linha>
         <div className="lc-titulo espaco">Novidades desta versão</div>
         <ul className="lista-prevista">
+          <li>Conta com e-mail e senha; projetos e conversas salvos na nuvem</li>
           <li>Pesquisa na internet com a Busca Google, com os links usados (Configurações → Internet)</li>
           <li>O Orion responde usando a sua chave do Gemini (Configurações → Inteligência)</li>
           <li>Entender fotos anexadas, botão para parar a resposta</li>
@@ -241,6 +242,109 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
     );
   }
   return null;
+}
+
+function Conta() {
+  const { sessao, nuvem, aoEntrar, aoSair, toast, confirmar } = useOrion();
+  const [aba, setAba] = useState<'entrar' | 'criar'>('entrar');
+  const [nome, setNome] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [ver, setVer] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [novaSenha, setNovaSenha] = useState('');
+
+  const enviar = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setAviso(null);
+    const em = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(em)) { setAviso({ ok: false, texto: 'Esse e-mail não parece válido.' }); return; }
+    if (senha.length < 6) { setAviso({ ok: false, texto: 'A senha precisa ter pelo menos 6 caracteres.' }); return; }
+    setOcupado(true);
+    try {
+      if (aba === 'criar') {
+        const r = await criarConta(nome.trim() || em.split('@')[0], em, senha);
+        if (r.sessao) { await aoEntrar(r.sessao); toast('Conta criada! Você entrou.'); }
+        else { setAviso({ ok: true, texto: `Quase lá! Mandei um e-mail para ${em}. Abra e toque no link para confirmar. Depois volte aqui e toque em "Entrar".` }); setAba('entrar'); }
+      } else {
+        const s = await entrar(em, senha);
+        await aoEntrar(s);
+        toast('Você entrou!');
+      }
+      setSenha('');
+    } catch (err) {
+      setAviso({ ok: false, texto: err instanceof ErroNuvem ? err.message : 'Algo deu errado. Tente de novo.' });
+    } finally { setOcupado(false); }
+  };
+  const esqueci = async () => {
+    const em = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(em)) { setAviso({ ok: false, texto: 'Escreva o seu e-mail acima e toque de novo em "Esqueci a senha".' }); return; }
+    setOcupado(true);
+    try { await esqueciSenha(em); setAviso({ ok: true, texto: `Se existir uma conta com ${em}, chegou um e-mail com um link para entrar e trocar a senha.` }); }
+    catch (err) { setAviso({ ok: false, texto: err instanceof ErroNuvem ? err.message : 'Não consegui mandar o e-mail.' }); }
+    finally { setOcupado(false); }
+  };
+  const sairDaConta = async () => {
+    const ok = await confirmar({ titulo: 'Sair da conta?', texto: 'Seus projetos e conversas continuam neste aparelho e na nuvem. Para ver de novo os dados da nuvem, é só entrar outra vez.', botao: 'Sair' });
+    if (!ok) return;
+    await aoSair(); toast('Você saiu da conta');
+  };
+  const mudarSenha = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (novaSenha.length < 6) { setAviso({ ok: false, texto: 'A senha precisa ter pelo menos 6 caracteres.' }); return; }
+    setOcupado(true);
+    try { await trocarSenha(novaSenha); setNovaSenha(''); setAviso({ ok: true, texto: 'Senha trocada!' }); }
+    catch (err) { setAviso({ ok: false, texto: err instanceof ErroNuvem ? err.message : 'Não consegui trocar a senha.' }); }
+    finally { setOcupado(false); }
+  };
+
+  if (sessao) {
+    const status = { desligada: 'Desligada', baixando: 'Buscando seus dados…', salvando: 'Salvando…', salvo: nuvem.em ? `Salvo ${tempoAtras(nuvem.em)}` : 'Salvo', erro: nuvem.erro || 'Erro' }[nuvem.fase];
+    return (
+      <>
+        <div className="cartao conta-cartao">
+          <div className="avatar-usuario grande">{(sessao.nome || sessao.email).slice(0, 1).toUpperCase()}</div>
+          <div><b>{sessao.nome}</b><small>{sessao.email}</small></div>
+        </div>
+        <Linha titulo="Salvar na nuvem" desc="Projetos, conversas, permissões e configurações. A chave do Gemini não vai para a nuvem.">
+          <span className={'etiqueta ' + (nuvem.fase === 'erro' ? 'alerta' : nuvem.fase === 'salvo' ? 'ok' : '')} data-testid="status-nuvem">{status}</span>
+        </Linha>
+        <div className="lc-titulo espaco">Trocar a senha</div>
+        <form className="campo-chave" onSubmit={mudarSenha}>
+          <input className="campo" type="password" value={novaSenha} onChange={ev => setNovaSenha(ev.target.value)} placeholder="Nova senha (6 ou mais)" aria-label="Nova senha" autoComplete="new-password" />
+          <button className="btn" type="submit" disabled={ocupado || !novaSenha}>Trocar</button>
+        </form>
+        {aviso && <div className={'resultado ' + (aviso.ok ? 'ok' : 'erro')} role="status">{aviso.texto}</div>}
+        <div className="botoes-linha"><button className="btn perigo" onClick={sairDaConta}>Sair da conta</button></div>
+        <p className="sub nota">Entrar com Google ou Apple vem depois.</p>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <p className="sub">Com uma conta, seus projetos e conversas ficam salvos na nuvem e aparecem em qualquer aparelho em que você entrar.</p>
+      <div className="segmentado abas-conta" role="tablist">
+        <button role="tab" aria-selected={aba === 'entrar'} className={aba === 'entrar' ? 'ativo' : ''} onClick={() => { setAba('entrar'); setAviso(null); }}>Entrar</button>
+        <button role="tab" aria-selected={aba === 'criar'} className={aba === 'criar' ? 'ativo' : ''} onClick={() => { setAba('criar'); setAviso(null); }}>Criar conta</button>
+      </div>
+      <form className="form-conta" onSubmit={enviar}>
+        {aba === 'criar' && <label>Seu nome<input className="campo" value={nome} onChange={ev => setNome(ev.target.value)} maxLength={40} autoComplete="name" /></label>}
+        <label>E-mail<input className="campo" type="email" value={email} onChange={ev => setEmail(ev.target.value)} autoComplete="email" autoCapitalize="off" inputMode="email" /></label>
+        <label>Senha
+          <span className="senha-linha">
+            <input className="campo" type={ver ? 'text' : 'password'} value={senha} onChange={ev => setSenha(ev.target.value)} autoComplete={aba === 'criar' ? 'new-password' : 'current-password'} />
+            <button type="button" className="icone-btn" aria-label={ver ? 'Esconder senha' : 'Mostrar senha'} onClick={() => setVer(v => !v)}>{ver ? <LuEyeOff /> : <LuEye />}</button>
+          </span>
+        </label>
+        <button className="btn primario largo" type="submit" disabled={ocupado}>{ocupado ? 'Aguarde…' : aba === 'criar' ? 'Criar conta' : 'Entrar'}</button>
+        {aba === 'entrar' && <button type="button" className="btn fantasma" onClick={esqueci} disabled={ocupado}>Esqueci a senha</button>}
+      </form>
+      {aviso && <div className={'resultado ' + (aviso.ok ? 'ok' : 'erro')} role="status">{aviso.texto}</div>}
+      <p className="sub nota">Sem conta, tudo continua funcionando, só que salvo apenas neste aparelho. Entrar com Google ou Apple vem depois.</p>
+    </>
+  );
 }
 
 function Inteligencia() {

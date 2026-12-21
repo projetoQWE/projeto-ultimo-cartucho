@@ -258,5 +258,79 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   check(erros.filter(x => !x.startsWith('Failed to load resource')).length === 0, 'sem erros na IA: ' + erros.join(' | '));
   await ctx.close();
 }
+
+// ---------- CONTA E NUVEM (Supabase simulado) ----------
+{
+  const { p, erros, ctx } = await sessao('conta', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const SB = 'https://hlvbooedfujrhewiuoqx.supabase.co';
+  let enviados = [], confirmar = true;
+  const usuario = { id: '11111111-1111-1111-1111-111111111111', email: 'leo@exemplo.com', user_metadata: { nome: 'Léo' } };
+  const sessaoOk = { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: usuario };
+  await p.route(SB + '/**', async r => {
+    const u = r.request().url(), m = r.request().method(), h = r.request().headers();
+    const json = (st, b) => r.fulfill({ status: st, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
+    if (h.apikey !== 'sb_publishable_kuMLNqH1PATexGUUdBKc7g_-sPUexTs') return json(401, { message: 'sem chave' });
+    if (u.includes('/auth/v1/signup')) return confirmar ? json(200, { id: usuario.id, email: usuario.email }) : json(200, sessaoOk);
+    if (u.includes('grant_type=password')) { const b = r.request().postDataJSON(); return b.password === 'certa123' ? json(200, sessaoOk) : json(400, { error_description: 'Invalid login credentials' }); }
+    if (u.includes('/auth/v1/user')) return json(200, usuario);
+    if (u.includes('/auth/v1/logout')) return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    if (u.includes('/rest/v1/dados_usuario') && m === 'GET') return json(200, [{ estado: { projetos: [{ id: 'nuvem1', nome: 'Jogo da Nuvem', tipo: 'jogo', favorito: false, criado: 1, editado: Date.now() - 1000, pastas: ['mapas'] }] }, atualizado: new Date().toISOString() }]);
+    if (u.includes('/rest/v1/dados_usuario') && m === 'POST') { enviados.push({ corpo: r.request().postDataJSON(), auth: h.authorization }); return r.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } }); }
+    return json(404, {});
+  });
+  check(await p.getByTestId('usuario-topo').innerText() === 'Visitante', 'começa como visitante');
+  await p.getByTestId('usuario-topo').tap();
+  await p.waitForSelector('.form-conta');
+  check(true, 'toque no nome abre a conta');
+  // criar conta (precisa confirmar e-mail)
+  await p.getByRole('tab', { name: 'Criar conta' }).tap();
+  await p.getByLabel('Seu nome').fill('Léo');
+  await p.getByLabel('E-mail').fill('leo@exemplo.com');
+  await p.getByLabel('Senha', { exact: true }).fill('certa123');
+  await p.locator('.form-conta button[type=submit]').tap();
+  await p.waitForSelector('.resultado');
+  check((await p.locator('.resultado').innerText()).includes('Mandei um e-mail'), 'criar conta pede confirmação do e-mail');
+  // senha errada
+  await p.getByLabel('Senha', { exact: true }).fill('errada1');
+  await p.locator('.form-conta button[type=submit]').tap();
+  await p.waitForFunction(() => document.querySelector('.resultado')?.textContent.includes('errados'));
+  check(true, 'senha errada avisa em português');
+  // local antes de entrar
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('orion_v1') || 'null'); });
+  // entrar
+  await p.getByLabel('Senha', { exact: true }).fill('certa123');
+  await p.locator('.form-conta button[type=submit]').tap();
+  await p.waitForSelector('.conta-cartao');
+  check(await p.getByTestId('usuario-topo').innerText() === 'Léo', 'nome aparece no lugar de Visitante');
+  await p.waitForFunction(() => document.querySelector('[data-testid=status-nuvem]')?.textContent.startsWith('Salvo'), null, { timeout: 8000 });
+  check(enviados.length >= 1 && enviados.at(-1).auth === 'Bearer tok', 'salva na nuvem com o login');
+  check(enviados.at(-1).corpo.estado.projetos.some(x => x.id === 'nuvem1'), 'junta os projetos da nuvem');
+  check(!JSON.stringify(enviados.at(-1).corpo).includes('CHAVE-TESTE'), 'chave do Gemini não vai para a nuvem');
+  await p.evaluate(() => location.hash = 'projetos');
+  await p.waitForSelector('.cartao-projeto');
+  check((await p.locator('.cartao-projeto h3').allInnerTexts()).includes('Jogo da Nuvem'), 'projeto da nuvem aparece no aparelho');
+  const antes = enviados.length;
+  await p.getByLabel('Nome do projeto').fill('Novo na nuvem');
+  await p.locator('.novo-projeto button[type=submit]').tap();
+  await p.waitForFunction(n => true, antes); await p.waitForTimeout(2200);
+  check(enviados.length > antes && enviados.at(-1).corpo.estado.projetos.some(x => x.nome === 'Novo na nuvem'), 'mudança vai sozinha para a nuvem');
+  // sair
+  await p.getByTestId('usuario-topo').tap();
+  await p.waitForSelector('.conta-cartao');
+  await p.getByRole('button', { name: 'Sair da conta' }).tap();
+  await p.locator('.modal .btn.primario').tap();
+  await p.waitForFunction(() => document.querySelector('[data-testid=usuario-topo]')?.textContent === 'Visitante');
+  check(await p.evaluate(() => localStorage.getItem('orion_sessao')) === null, 'sair apaga o login do aparelho');
+  check(await p.locator('.form-conta').count() === 1, 'depois de sair mostra o formulário');
+  // volta do e-mail de confirmação
+  await p.goto('about:blank');
+  await p.goto(url + '#access_token=tok&refresh_token=ref&expires_in=3600&token_type=bearer&type=signup');
+  await p.waitForFunction(() => document.querySelector('[data-testid=usuario-topo]')?.textContent === 'Léo', null, { timeout: 8000 });
+  check(!(await p.evaluate(() => location.hash)).includes('access_token'), 'link do e-mail entra e limpa o endereço');
+  check((await p.locator('.toast').allInnerTexts()).some(x => x.includes('confirmado')), 'avisa que o e-mail foi confirmado');
+  check(await overflow(p) <= 0, 'conta sem rolagem lateral');
+  check(erros.filter(x => !x.startsWith('Failed to load resource')).length === 0, 'sem erros na conta: ' + erros.join(' | '));
+  await ctx.close();
+}
 await b.close();
 console.log(`\n${ok} testes ok, ${falhas} falharam`);
