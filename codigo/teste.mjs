@@ -24,6 +24,7 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   // conversa
   await p.locator('textarea').fill('Quero fazer um jogo de pirata');
   await p.locator('[data-testid=arquivo]').setInputFiles({ name: 'mapa.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await p.waitForSelector('.chip.anexo', { timeout: 3000 }).catch(() => {});
   check(await p.locator('.chip.anexo').count() === 1, 'anexo aparece');
   await p.locator('textarea').press('Enter');
   check(await p.locator('.msg.usuario').count() === 1, 'mensagem enviada');
