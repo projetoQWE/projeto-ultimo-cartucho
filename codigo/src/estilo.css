@@ -317,3 +317,5 @@ a.btn { text-decoration: none; color: var(--texto); }
 .form-conta label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); }
 .form-conta .campo { font-size: 16px; width: 100%; }
 .senha-linha { display: flex; gap: 6px; align-items: center; }
+
+.sem-internet { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--linha2); font-size: 12px; color: var(--alerta); word-break: break-word; }

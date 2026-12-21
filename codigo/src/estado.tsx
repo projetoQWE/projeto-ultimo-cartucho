@@ -4,7 +4,7 @@ import { Sessao, lerSessao, lerRetornoDoEmail, baixarDados, enviarDados, sair as
 export type TipoProjeto = 'jogo' | 'imagem' | 'codigo' | 'documento';
 export type Projeto = { id: string; nome: string; tipo: TipoProjeto; favorito: boolean; criado: number; editado: number; pastas: string[] };
 export type Anexo = { nome: string; tam: number };
-export type Msg = { id: string; de: 'usuario' | 'sistema' | 'orion'; texto: string; anexos?: Anexo[]; em: number; modelo?: string; fontes?: { titulo: string; url: string }[] };
+export type Msg = { id: string; de: 'usuario' | 'sistema' | 'orion'; texto: string; anexos?: Anexo[]; em: number; modelo?: string; fontes?: { titulo: string; url: string }[]; semInternet?: string };
 export type Conversa = { id: string; titulo: string; msgs: Msg[]; editado: number };
 export type Nivel = 'auto' | 'pedir' | 'bloqueado';
 export type Registro = { em: number; texto: string };

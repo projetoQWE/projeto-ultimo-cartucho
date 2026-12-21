@@ -105,7 +105,7 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
     setPensando(id);
     try {
       const r = await perguntar({ chave, modo: escolherModo(e.modo, t), nome: e.nomeAssistente, estilo: e.estilo, turnos, sinal: ctrl.signal, internet: e.internet });
-      adicionar(id, [{ id: novoId(), de: 'orion', texto: r.texto, em: Date.now(), modelo: r.modelo, fontes: r.fontes }]);
+      adicionar(id, [{ id: novoId(), de: 'orion', texto: r.texto, em: Date.now(), modelo: r.modelo, fontes: r.fontes, semInternet: r.semInternet }]);
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') adicionar(id, [{ id: novoId(), de: 'sistema', texto: 'Resposta interrompida.', em: Date.now() }]);
       else adicionar(id, [{ id: novoId(), de: 'sistema', texto: err instanceof ErroIA ? err.message : 'Algo deu errado ao falar com o Gemini.', em: Date.now() }]);
@@ -203,6 +203,7 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
                 {m.de === 'sistema' && <div className="msg-rotulo">Aviso</div>}
                 {m.de === 'orion' && <div className="msg-rotulo">{e.nomeAssistente}{m.modelo ? <small> · {m.modelo}</small> : null}</div>}
                 {m.texto && (m.de === 'orion' ? <div className="msg-texto formatado"><Formatado texto={m.texto} /></div> : <div className="msg-texto">{m.texto}</div>)}
+                {m.semInternet && <div className="sem-internet" title={m.semInternet}>Não consegui pesquisar na internet nesta resposta ({m.semInternet}).</div>}
                 {m.fontes && m.fontes.length > 0 && (
                   <div className="fontes"><span className="fontes-rotulo"><LuGlobe /> Pesquisado na internet</span>
                     {m.fontes.map((f, i) => <a key={i} href={f.url} target="_blank" rel="noopener noreferrer" className="fonte">{f.titulo}</a>)}

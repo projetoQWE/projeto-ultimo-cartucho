@@ -178,6 +178,7 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
     if (modo === 'cota') return r.fulfill({ status: 429, contentType: 'application/json', body: '{}' });
     const corpo = r.request().postDataJSON();
     if (modo === 'semBusca' && corpo.tools) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Search grounding is not supported.' } }) });
+    if (modo === 'buscaSo25' && corpo.tools && !u.includes('2.5')) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Search grounding is not supported for this model.' } }) });
     const gm = corpo.tools ? { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://exemplo.com/noticia', title: 'exemplo.com' } }, { web: { uri: 'javascript:alert(1)', title: 'mau' } }] } } : {};
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Olá! Sou o **Orion**.\n- item um\n```js\nconsole.log(1)\n```' }] }, ...gm }] }) });
   });
@@ -227,10 +228,18 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   await p.locator('textarea').fill('qual a notícia de hoje'); await p.locator('textarea').press('Enter');
   await p.waitForFunction(n => document.querySelectorAll('.msg.orion:not(.pensando)').length === n + 1, antes);
   check(!pedidos.at(-1).corpo.tools, 'sem pesquisa, tenta de novo e responde');
+  check((await p.locator('.msg.orion:not(.pensando)').last().locator('.sem-internet').count()) === 1, 'avisa que não conseguiu pesquisar');
+  check(!pedidos.at(-1).corpo.systemInstruction.parts[0].text.includes('desligou'), 'não diz que a pesquisa está desligada');
+  modo = 'buscaSo25';
+  const antes2 = await p.locator('.msg.orion:not(.pensando)').count();
+  await p.locator('textarea').fill('placar de hoje'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(n => document.querySelectorAll('.msg.orion:not(.pensando)').length === n + 1, antes2);
+  check(pedidos.at(-1).u.includes('2.5') && !!pedidos.at(-1).corpo.tools, 'usa modelo reserva que aceita pesquisa');
+  check((await p.locator('.msg.orion:not(.pensando)').last().locator('.fonte').count()) === 1, 'resposta com fontes pelo modelo reserva');
   // 404 -> modelo reserva
   modo = '404';
   await p.locator('textarea').fill('teste reserva'); await p.locator('textarea').press('Enter');
-  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 5);
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 6);
   check((await p.locator('.msg.orion:not(.pensando)').last().innerText()).includes('2.5'), 'usa modelo reserva se o novo não existir');
   // chave inválida
   modo = 'chave';
