@@ -38,7 +38,6 @@ export const ACOES: Acao[] = [
   { id: 'excluir', nome: 'Excluir arquivos ou projetos', desc: 'Apagar algo para sempre', irreversivel: true, padrao: 'pedir' },
   { id: 'publicar', nome: 'Publicar na Comunidade', desc: 'Mostrar uma criação para outras pessoas', irreversivel: true, padrao: 'pedir' },
   { id: 'compartilhar', nome: 'Compartilhar e convidar', desc: 'Criar links e chamar colaboradores', irreversivel: true, padrao: 'pedir' },
-  { id: 'comprar', nome: 'Comprar no Marketplace', desc: 'Gastar dinheiro em recursos', irreversivel: true, padrao: 'pedir' },
 ];
 
 export const PASTAS_JOGO = ['projeto', 'personagens', 'inimigos', 'mapas', 'animacoes', 'imagens', 'sons', 'efeitos', 'codigo', 'exportacoes'];

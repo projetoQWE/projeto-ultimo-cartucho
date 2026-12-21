@@ -229,7 +229,7 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
           <li>Pesquisa na internet com a Busca Google, com os links usados (Configurações → Internet)</li>
           <li>O Orion responde usando a sua chave do Gemini (Configurações → Inteligência)</li>
           <li>Entender fotos anexadas, botão para parar a resposta</li>
-          <li>Criar imagens foi retirado (no Gemini, só funciona no plano pago)</li>
+          <li>Criar imagens e Marketplace foram retirados (dependiam de pagamento)</li>
           <li>Interface completa com menu lateral no computador e menu inferior no celular</li>
           <li>Órbita Orion e personagem virtual</li>
           <li>Projetos com pastas, favoritos, renomear, duplicar, exportar e excluir</li>

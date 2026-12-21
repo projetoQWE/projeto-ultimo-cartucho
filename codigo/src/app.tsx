@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LuMessageSquare, LuGamepad2, LuFolder, LuSettings, LuUsers, LuStore, LuShield, LuListChecks, LuEllipsis, LuX, LuSquarePen } from 'react-icons/lu';
+import { LuMessageSquare, LuGamepad2, LuFolder, LuSettings, LuUsers, LuShield, LuListChecks, LuEllipsis, LuX, LuSquarePen } from 'react-icons/lu';
 import { ProvedorOrion, useOrion } from './estado';
 import { Logo, TelaEmBreve } from './visuais';
 import { TelaConversa } from './conversa';
 import { TelaProjetos, TelaJogos } from './projetos';
 import { TelaConfig, TelaPermissoes } from './config';
 
-export type Tela = 'conversa' | 'jogos' | 'projetos' | 'config' | 'permissoes' | 'tarefas' | 'comunidade' | 'marketplace';
+export type Tela = 'conversa' | 'jogos' | 'projetos' | 'config' | 'permissoes' | 'tarefas' | 'comunidade';
 
 const ITENS: { id: Tela; nome: string; icone: React.ReactNode }[] = [
   { id: 'conversa', nome: 'Conversar', icone: <LuMessageSquare /> },
@@ -15,7 +15,6 @@ const ITENS: { id: Tela; nome: string; icone: React.ReactNode }[] = [
   { id: 'projetos', nome: 'Meus projetos', icone: <LuFolder /> },
   { id: 'config', nome: 'Configurações', icone: <LuSettings /> },
   { id: 'comunidade', nome: 'Comunidade', icone: <LuUsers /> },
-  { id: 'marketplace', nome: 'Marketplace', icone: <LuStore /> },
 ];
 const EXTRAS: { id: Tela; nome: string; icone: React.ReactNode }[] = [
   { id: 'permissoes', nome: 'Permissões', icone: <LuShield /> },
@@ -54,7 +53,6 @@ function App() {
     case 'permissoes': conteudo = <TelaPermissoes />; break;
     case 'tarefas': conteudo = <TelaEmBreve titulo="Tarefas" desc="Trabalhos longos que continuam sozinhos." etapa={10} icone={<LuListChecks />} itens={['Executar tarefas na conversa ou em segundo plano', 'Acompanhar o progresso', 'Pausar, cancelar e retomar', 'Várias tarefas ao mesmo tempo', 'Aviso quando terminar']} />; break;
     case 'comunidade': conteudo = <TelaEmBreve titulo="Comunidade" desc="Compartilhe suas criações." etapa={13} icone={<LuUsers />} itens={['Publicações, comentários e curtidas', 'Perfis e seguidores', 'Galeria de projetos e jogos publicados', 'Pesquisa de pessoas e projetos', 'Denúncias e moderação', 'Configurações de privacidade']} />; break;
-    case 'marketplace': conteudo = <TelaEmBreve titulo="Marketplace" desc="Recursos gratuitos e pagos para seus jogos." etapa={14} icone={<LuStore />} itens={['Personagens, sprites, animações e mapas', 'Cenários, armas, itens, efeitos e sons', 'Venda por criadores e recursos gratuitos', 'Avaliações e comentários', 'Perfil dos criadores', 'Moderação e denúncias', 'O Orion continua gratuito: comprar é opcional']} />; break;
     default: conteudo = <TelaConversa ir={ir} />;
   }
 
