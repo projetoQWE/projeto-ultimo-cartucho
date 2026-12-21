@@ -274,3 +274,29 @@ svg { flex-shrink: 0; }
 @keyframes piscar { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 .sem-animacao *, .sem-animacao *::before { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* ---------- respostas da IA ---------- */
+.msg.orion { align-self: flex-start; background: color-mix(in srgb, var(--painel) 92%, transparent); border: 1px solid var(--linha2); border-bottom-left-radius: 4px; max-width: 92%; white-space: normal; }
+.msg.orion .msg-rotulo small { color: var(--sub); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.formatado .texto-livre > div { min-height: 1.2em; }
+.formatado .md-titulo { font-weight: 700; margin-top: 6px; }
+.formatado .md-item { display: flex; gap: 8px; padding-left: 4px; }
+.formatado .md-marca { color: var(--ciano); flex-shrink: 0; }
+.formatado code { background: #060b16; border: 1px solid var(--linha); border-radius: 6px; padding: 1px 5px; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; }
+.formatado pre { background: #050912; border: 1px solid var(--linha2); border-radius: 10px; padding: 12px; overflow-x: auto; margin: 8px 0; }
+.formatado pre code { border: 0; padding: 0; background: none; white-space: pre; }
+.msg-btn { margin-top: 10px; font-size: 13.5px; padding: 6px 12px; }
+.pensando { color: var(--sub); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pensando .msg-rotulo { width: 100%; }
+.pontos { display: inline-flex; gap: 4px; }
+.pontos i { width: 7px; height: 7px; border-radius: 50%; background: var(--ciano); animation: ponto 1.2s infinite; }
+.pontos i:nth-child(2) { animation-delay: .2s; } .pontos i:nth-child(3) { animation-delay: .4s; }
+@keyframes ponto { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.campo-chave { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.campo-chave .campo { flex: 1 1 200px; font-size: 16px; }
+.botoes-linha { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.resultado { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 14px; word-break: break-word; }
+.resultado.ok { color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.resultado.erro { color: var(--perigo); border: 1px solid color-mix(in srgb, var(--perigo) 40%, transparent); background: color-mix(in srgb, var(--perigo) 8%, transparent); }
+.nota { font-size: 13px; margin-top: 14px; }
+a.btn { text-decoration: none; color: var(--texto); }

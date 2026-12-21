@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 export type TipoProjeto = 'jogo' | 'imagem' | 'codigo' | 'documento';
 export type Projeto = { id: string; nome: string; tipo: TipoProjeto; favorito: boolean; criado: number; editado: number; pastas: string[] };
 export type Anexo = { nome: string; tam: number };
-export type Msg = { id: string; de: 'usuario' | 'sistema'; texto: string; anexos?: Anexo[]; em: number };
+export type Msg = { id: string; de: 'usuario' | 'sistema' | 'orion'; texto: string; anexos?: Anexo[]; em: number; modelo?: string };
 export type Conversa = { id: string; titulo: string; msgs: Msg[]; editado: number };
 export type Nivel = 'auto' | 'pedir' | 'bloqueado';
 export type Registro = { em: number; texto: string };
@@ -50,6 +50,15 @@ export const PASTAS: Record<TipoProjeto, string[]> = {
 };
 
 const CHAVE = 'orion_v1';
+const CHAVE_GEMINI = 'orion_chave_gemini';
+
+// A chave do Gemini fica separada do resto, só neste aparelho, e nunca entra no "Exportar meus dados".
+export function lerChaveGemini(): string {
+  try { return localStorage.getItem(CHAVE_GEMINI) || ''; } catch { return ''; }
+}
+export function salvarChaveGemini(k: string) {
+  try { if (k) localStorage.setItem(CHAVE_GEMINI, k); else localStorage.removeItem(CHAVE_GEMINI); } catch { /* */ }
+}
 
 export const padrao = (): Estado => ({
   versao: 1,

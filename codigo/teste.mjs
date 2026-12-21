@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-const url = 'file://' + process.cwd() + '/dist/index.html';
+const url = process.env.URL || ('file://' + process.cwd() + '/dist/index.html');
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 let falhas = 0, ok = 0;
 const check = (c, nome) => { if (c) { ok++; } else { falhas++; console.log('FALHOU:', nome); } };
@@ -27,7 +27,7 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   check(await p.locator('.chip.anexo').count() === 1, 'anexo aparece');
   await p.locator('textarea').press('Enter');
   check(await p.locator('.msg.usuario').count() === 1, 'mensagem enviada');
-  check((await p.locator('.msg.sistema').innerText()).includes('etapa 3'), 'aviso honesto de IA não ligada');
+  check((await p.locator('.msg.sistema').innerText()).includes('Inteligência'), 'sem chave: avisa onde colocar');
   check(await p.locator('.msg.usuario .chip').count() === 1, 'anexo na mensagem');
   await p.getByTestId('abrir-historico').click();
   check(await p.locator('.historico li').count() === 1, 'histórico lista conversa');
@@ -152,6 +152,87 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   const fora = await p.evaluate(() => [...document.querySelectorAll('button, h1, .compositor')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1); }).map(el => el.textContent.slice(0, 30)));
   check(fora.length === 0, 'elementos fora da tela: ' + fora.join(', '));
   check(erros.length === 0, 'sem erros no celular: ' + erros.join(' | '));
+  await ctx.close();
+}
+
+// ---------- IA (Gemini simulado) ----------
+{
+  const { p, erros, ctx } = await sessao('ia', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  let modo = 'ok', pedidos = [];
+  await p.route('https://generativelanguage.googleapis.com/**', async r => {
+    const u = r.request().url(); pedidos.push({ u, corpo: r.request().postDataJSON(), chave: r.request().headers()['x-goog-api-key'] });
+    if (modo === 'lento') { await new Promise(x => setTimeout(x, 3000)); }
+    if (modo === '404' && u.includes('3.5')) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    if (modo === 'chave') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } }) });
+    if (modo === 'cota') return r.fulfill({ status: 429, contentType: 'application/json', body: '{}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Olá! Sou o **Orion**.\n- item um\n```js\nconsole.log(1)\n```' }] } }] }) });
+  });
+  // sem chave
+  await p.locator('textarea').fill('Oi');
+  await p.locator('textarea').press('Enter');
+  check(await p.locator('.msg-btn').count() === 1, 'botão Abrir Inteligência');
+  await p.locator('.msg-btn').tap();
+  await p.waitForSelector('.campo-chave');
+  check(await p.getByLabel('Chave do Gemini').getAttribute('type') === 'password', 'chave escondida');
+  await p.getByLabel('Chave do Gemini').fill('CHAVE-TESTE-1234');
+  await p.locator('.campo-chave button[type=submit]').tap();
+  await p.waitForSelector('.resultado');
+  check((await p.locator('.resultado').innerText()).includes('Funcionando'), 'testar chave funciona');
+  check(pedidos.at(-1).chave === 'CHAVE-TESTE-1234', 'chave vai no cabeçalho para o Google');
+  check(await p.locator('.etiqueta.ok').innerText().then(x => x.includes('1234')), 'mostra só o final da chave');
+  // exportar dados não leva a chave
+  const dados = await p.evaluate(() => localStorage.getItem('orion_v1'));
+  check(!dados.includes('CHAVE-TESTE'), 'chave fora dos dados exportáveis');
+  // conversa
+  await p.evaluate(() => location.hash = 'conversa');
+  await p.waitForSelector('textarea');
+  await p.locator('textarea').fill('Oi de novo');
+  await p.locator('textarea').press('Enter');
+  await p.waitForSelector('.msg.orion:not(.pensando)');
+  check(await p.locator('.msg.orion strong').innerText() === 'Orion', 'negrito na resposta');
+  check(await p.locator('.msg.orion pre').count() === 1, 'bloco de código na resposta');
+  check(pedidos.at(-1).u.includes('flash-lite'), 'mensagem curta usa modo rápido');
+  check(pedidos.at(-1).corpo.contents.length >= 2, 'manda o histórico da conversa');
+  await p.locator('textarea').fill('crie um código em javascript para um jogo');
+  await p.locator('textarea').press('Enter');
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 2);
+  check(!pedidos.at(-1).u.includes('lite'), 'pedido de código usa modo avançado');
+  // imagem
+  await p.locator('[data-testid=arquivo]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a0000', 'hex') });
+  await p.waitForSelector('.chip.anexo');
+  await p.waitForTimeout(200);
+  await p.locator('.icone-btn.enviar').tap();
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 3);
+  check(pedidos.at(-1).corpo.contents.at(-1).parts.some(x => x.inlineData && x.inlineData.mimeType === 'image/png'), 'imagem vai para o Gemini');
+  // 404 -> modelo reserva
+  modo = '404';
+  await p.locator('textarea').fill('teste reserva'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 4);
+  check((await p.locator('.msg.orion:not(.pensando)').last().innerText()).includes('2.5'), 'usa modelo reserva se o novo não existir');
+  // chave inválida
+  modo = 'chave';
+  await p.locator('textarea').fill('x'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(() => [...document.querySelectorAll('.msg.sistema')].some(m => m.textContent.includes('não é válida')));
+  ok++;
+  modo = 'cota';
+  await p.locator('textarea').fill('y'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(() => [...document.querySelectorAll('.msg.sistema')].some(m => m.textContent.includes('cota')));
+  ok++;
+  // parar
+  modo = 'lento';
+  await p.locator('textarea').fill('demora'); await p.locator('textarea').press('Enter');
+  await p.waitForSelector('.pensando');
+  await p.getByLabel('Parar resposta').tap();
+  await p.waitForFunction(() => [...document.querySelectorAll('.msg.sistema')].some(m => m.textContent.includes('interrompida')));
+  check(await p.locator('.pensando').count() === 0, 'parar resposta');
+  check(await overflow(p) <= 0, 'resposta com código não estica a tela');
+  // remover chave
+  await p.evaluate(() => { sessionStorage.setItem('orion_abrir', 'inteligencia'); location.hash = 'config'; });
+  await p.waitForSelector('.campo-chave');
+  await p.locator('.botoes-linha .btn.perigo').tap();
+  await p.locator('.modal .btn.perigo').tap();
+  check(await p.evaluate(() => localStorage.getItem('orion_chave_gemini')) === null, 'remover chave');
+  check(erros.filter(x => !x.startsWith('Failed to load resource')).length === 0, 'sem erros na IA: ' + erros.join(' | '));
   await ctx.close();
 }
 await b.close();

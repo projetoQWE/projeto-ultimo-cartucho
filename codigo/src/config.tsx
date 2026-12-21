@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { LuSearch, LuChevronLeft, LuChevronRight, LuShield, LuLock, LuWifi, LuWifiOff, LuDownload, LuTrash2, LuSettings, LuListChecks } from 'react-icons/lu';
-import { useOrion, ACOES, Nivel, padrao, baixar, tempoAtras } from './estado';
+import { LuSearch, LuChevronLeft, LuChevronRight, LuShield, LuLock, LuWifi, LuWifiOff, LuDownload, LuTrash2, LuSettings, LuListChecks, LuKeyRound, LuEye, LuEyeOff, LuExternalLink } from 'react-icons/lu';
+import { useOrion, ACOES, Nivel, padrao, baixar, tempoAtras, lerChaveGemini, salvarChaveGemini } from './estado';
+import { perguntar, ErroIA } from './ia';
 import { EmBreve, Orbita, Personagem } from './visuais';
 import type { Tela } from './app';
 
 type Cat = { id: string; nome: string; chaves: string; etapa?: number };
 const CATS: Cat[] = [
+  { id: 'inteligencia', nome: 'Inteligência (chave do Gemini)', chaves: 'ia gemini chave api responder cérebro google' },
   { id: 'conta', nome: 'Conta', chaves: 'login entrar google apple email visitante', etapa: 2 },
   { id: 'seguranca', nome: 'Segurança', chaves: 'senha duas etapas sessões dispositivos recuperação', etapa: 2 },
   { id: 'aparencia', nome: 'Aparência', chaves: 'cor tema animações órbita personagem visual' },
@@ -77,6 +79,8 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
     );
   }
 
+  if (id === 'inteligencia') return <Inteligencia />;
+
   if (id === 'aparencia') {
     const cores: { id: typeof e.cor; nome: string }[] = [{ id: 'azul', nome: 'Azul' }, { id: 'ciano', nome: 'Ciano' }, { id: 'roxo', nome: 'Roxo' }, { id: 'verde', nome: 'Verde' }];
     return (
@@ -133,7 +137,7 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
         <Linha titulo="Nome do assistente" desc="Aparece na conversa.">
           <input className="campo" value={e.nomeAssistente} maxLength={24} onChange={ev => set(s => ({ ...s, nomeAssistente: ev.target.value }))} onBlur={() => set(s => ({ ...s, nomeAssistente: s.nomeAssistente.trim() || 'Orion' }))} aria-label="Nome do assistente" />
         </Linha>
-        <Linha titulo="Personalidade" desc="Fica salva; passa a valer quando a IA for ligada (etapa 3).">
+        <Linha titulo="Personalidade" desc="Muda o jeito de responder.">
           <select className="campo" value={e.estilo} onChange={ev => set(s => ({ ...s, estilo: ev.target.value }))} aria-label="Personalidade">
             {estilos.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
           </select>
@@ -154,6 +158,7 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
       const ok = await confirmar({ titulo: 'Apagar todos os dados?', texto: 'Projetos, conversas, configurações e permissões deste aparelho serão apagados para sempre.', botao: 'Apagar tudo', perigo: true });
       if (!ok) return;
       set(() => padrao());
+      salvarChaveGemini('');
       toast('Dados apagados');
     };
     return (
@@ -210,9 +215,11 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
   if (id === 'atualizacoes') {
     return (
       <>
-        <Linha titulo="Versão"><b>0.1.0 · Etapa 1</b></Linha>
+        <Linha titulo="Versão"><b>0.2.0 · Etapa 1 + respostas com Gemini</b></Linha>
         <div className="lc-titulo espaco">Novidades desta versão</div>
         <ul className="lista-prevista">
+          <li>O Orion responde usando a sua chave do Gemini (Configurações → Inteligência)</li>
+          <li>Ler imagens anexadas, botão para parar a resposta</li>
           <li>Interface completa com menu lateral no computador e menu inferior no celular</li>
           <li>Órbita Orion e personagem virtual</li>
           <li>Projetos com pastas, favoritos, renomear, duplicar, exportar e excluir</li>
@@ -226,9 +233,70 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
   return null;
 }
 
+function Inteligencia() {
+  const { toast, confirmar, e } = useOrion();
+  const [guardada, setGuardada] = useState(lerChaveGemini());
+  const [nova, setNova] = useState('');
+  const [ver, setVer] = useState(false);
+  const [testando, setTestando] = useState(false);
+  const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  const testar = async (k: string) => {
+    setTestando(true); setResultado(null);
+    try {
+      const r = await perguntar({ chave: k, modo: 'rapido', nome: e.nomeAssistente, estilo: 'adaptavel', turnos: [{ role: 'user', parts: [{ text: 'Diga apenas: Estou funcionando!' }] }] });
+      setResultado({ ok: true, texto: `Funcionando! Resposta do ${r.modelo}: "${r.texto.slice(0, 80)}"` });
+    } catch (err) {
+      setResultado({ ok: false, texto: err instanceof ErroIA ? err.message : 'Não consegui testar agora.' });
+    } finally { setTestando(false); }
+  };
+  const salvar = async () => {
+    const k = nova.trim();
+    if (!k) return;
+    salvarChaveGemini(k); setGuardada(k); setNova(''); setVer(false);
+    toast('Chave guardada neste aparelho');
+    await testar(k);
+  };
+  const remover = async () => {
+    const ok = await confirmar({ titulo: 'Remover a chave?', texto: 'O Orion para de responder neste aparelho até você colocar uma chave de novo.', botao: 'Remover', perigo: true });
+    if (!ok) return;
+    salvarChaveGemini(''); setGuardada(''); setResultado(null);
+    toast('Chave removida');
+  };
+
+  return (
+    <>
+      <p className="sub">É a chave que liga o "cérebro" do Orion. Ela fica guardada <b>só neste aparelho</b>, nunca vai para o GitHub e não entra no "Exportar meus dados".</p>
+      <Linha titulo="Situação">
+        {guardada ? <span className="etiqueta ok"><LuKeyRound /> Chave guardada (…{guardada.slice(-4)})</span> : <span className="etiqueta">Sem chave</span>}
+      </Linha>
+      <div className="lc-titulo espaco">{guardada ? 'Trocar a chave' : 'Colar a chave'}</div>
+      <form className="campo-chave" onSubmit={ev => { ev.preventDefault(); salvar(); }}>
+        <input className="campo" type={ver ? 'text' : 'password'} value={nova} onChange={ev => setNova(ev.target.value)} placeholder="Cole aqui a chave do Gemini" aria-label="Chave do Gemini" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+        <button type="button" className="icone-btn" aria-label={ver ? 'Esconder chave' : 'Mostrar chave'} onClick={() => setVer(v => !v)}>{ver ? <LuEyeOff /> : <LuEye />}</button>
+        <button type="submit" className="btn primario" disabled={!nova.trim() || testando}>Salvar</button>
+      </form>
+      {guardada && (
+        <div className="botoes-linha">
+          <button className="btn" onClick={() => testar(guardada)} disabled={testando}>{testando ? 'Testando…' : 'Testar a chave'}</button>
+          <button className="btn perigo" onClick={remover}><LuTrash2 /> Remover</button>
+        </div>
+      )}
+      {testando && <p className="sub">Testando…</p>}
+      {resultado && <div className={'resultado ' + (resultado.ok ? 'ok' : 'erro')} role="status">{resultado.texto}</div>}
+      <div className="lc-titulo espaco">Não tem chave?</div>
+      <p className="sub">Crie uma grátis no Google AI Studio, em "Get API key".</p>
+      <a className="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><LuExternalLink /> Abrir Google AI Studio</a>
+      <p className="sub nota">No plano gratuito, o Google tem um limite de mensagens por dia e pode usar as conversas para melhorar os produtos dele. Só coloque a chave em aparelhos seus.</p>
+    </>
+  );
+}
+
 export function TelaConfig({ ir }: { ir: (t: Tela) => void }) {
   const [busca, setBusca] = useState('');
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(() => {
+    try { const a = sessionStorage.getItem('orion_abrir'); sessionStorage.removeItem('orion_abrir'); return a; } catch { return null; }
+  });
   const q = busca.trim().toLowerCase();
   const lista = CATS.filter(c => !q || (c.nome + ' ' + c.chaves).toLowerCase().includes(q));
   const cat = CATS.find(c => c.id === sel);

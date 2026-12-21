@@ -1,0 +1,72 @@
+// Conversa com o Gemini direto do aparelho, usando a chave que o próprio usuário guardou.
+
+export const MODELOS: Record<'rapido' | 'avancado', string[]> = {
+  rapido: ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'],
+  avancado: ['gemini-3.5-flash', 'gemini-2.5-flash'],
+};
+
+const ESTILOS: Record<string, string> = {
+  adaptavel: 'Adapte o tom à situação: profissional, amigável, didático, criativo ou técnico, conforme o pedido.',
+  profissional: 'Use um tom profissional.',
+  amigavel: 'Use um tom amigável e próximo.',
+  didatica: 'Explique passo a passo, de forma didática.',
+  criativa: 'Seja criativo e cheio de ideias.',
+  tecnica: 'Seja técnico e preciso.',
+};
+
+export type Parte = { text: string } | { inlineData: { mimeType: string; data: string } };
+export type Turno = { role: 'user' | 'model'; parts: Parte[] };
+
+export class ErroIA extends Error {
+  constructor(msg: string, public tipo: 'chave' | 'cota' | 'rede' | 'outro') { super(msg); }
+}
+
+// Modo automático: pedidos longos ou de programação, jogos e planejamento vão para o modelo avançado.
+export function escolherModo(modo: 'auto' | 'rapido' | 'avancado', texto: string): 'rapido' | 'avancado' {
+  if (modo !== 'auto') return modo;
+  const t = texto.toLowerCase();
+  if (t.length > 280) return 'avancado';
+  if (/(c[oó]digo|program|fun[cç][aã]o|javascript|python|html|css|bug|erro|jogo|game|planej|plano|arquitet|analis|compar|explique|passo a passo|cronograma)/.test(t)) return 'avancado';
+  return 'rapido';
+}
+
+export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancado'; nome: string; estilo: string; turnos: Turno[]; sinal?: AbortSignal }): Promise<{ texto: string; modelo: string }> {
+  const instrucao =
+    `Você é ${opts.nome}, o assistente do Orion AI, um app que conversa, pesquisa, programa, cria imagens e ajuda a criar jogos. ` +
+    'Responda sempre em português do Brasil, com clareza e sem enrolar. ' +
+    (ESTILOS[opts.estilo] || ESTILOS.adaptavel) +
+    ' Se não souber algo, diga que não sabe. Você ainda não consegue pesquisar na internet nem gerar imagens.';
+
+  let ultimo: ErroIA | null = null;
+  for (const modelo of MODELOS[opts.modo]) {
+    let r: Response;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.chave },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: instrucao }] }, contents: opts.turnos }),
+        signal: opts.sinal,
+      });
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') throw e;
+      throw new ErroIA('Sem conexão com a internet, ou o Gemini não respondeu.', 'rede');
+    }
+    if (r.status === 404) { ultimo = new ErroIA(`O modelo ${modelo} não está disponível.`, 'outro'); continue; }
+    const j: any = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg: string = j?.error?.message || '';
+      if (r.status === 429) throw new ErroIA('A cota gratuita do Gemini acabou por agora. Espere um pouco e tente de novo.', 'cota');
+      if (r.status === 400 && /api key|API_KEY/i.test(msg)) throw new ErroIA('A chave do Gemini não é válida. Confira em Configurações → Inteligência.', 'chave');
+      if (r.status === 401 || r.status === 403) throw new ErroIA('A chave do Gemini foi recusada. Confira em Configurações → Inteligência.', 'chave');
+      ultimo = new ErroIA(msg ? `O Gemini respondeu com erro: ${msg}` : `O Gemini respondeu com erro ${r.status}.`, 'outro');
+      continue;
+    }
+    const texto = (j?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('').trim();
+    if (!texto) {
+      const motivo = j?.promptFeedback?.blockReason || j?.candidates?.[0]?.finishReason;
+      throw new ErroIA(motivo === 'SAFETY' || motivo ? 'O Gemini não quis responder essa mensagem.' : 'O Gemini não devolveu resposta.', 'outro');
+    }
+    return { texto, modelo };
+  }
+  throw ultimo || new ErroIA('Não consegui falar com o Gemini.', 'outro');
+}

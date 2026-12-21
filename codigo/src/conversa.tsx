@@ -1,10 +1,47 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LuMic, LuMicOff, LuPaperclip, LuSend, LuX, LuHistory, LuSquarePen, LuTrash2, LuImage, LuGamepad2, LuFolder, LuZap, LuBrain, LuSparkles } from 'react-icons/lu';
+import { lerChaveGemini, Msg } from './estado';
+import { perguntar, escolherModo, ErroIA, Turno, Parte } from './ia';
+import { LuMic, LuMicOff, LuPaperclip, LuSend, LuX, LuSquare, LuSettings, LuHistory, LuSquarePen, LuTrash2, LuImage, LuGamepad2, LuFolder, LuZap, LuBrain, LuSparkles } from 'react-icons/lu';
 import { useOrion, novoId, tempoAtras, Anexo, Conversa } from './estado';
 import { Avatar } from './visuais';
 import type { Tela } from './app';
 
-const AVISO = 'Ainda não estou ligado a uma IA. A conversa de verdade chega na etapa 3 do plano. Sua mensagem ficou salva no histórico deste aparelho.';
+const SEM_CHAVE = 'Para eu responder, coloque a sua chave do Gemini em Configurações → Inteligência. Sua mensagem ficou salva no histórico.';
+
+type AnexoLocal = Anexo & { url?: string; tipo?: string; dados?: string };
+
+function lerBase64(f: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(f);
+  });
+}
+
+// Mostra a resposta com negrito, código e blocos de código, sem usar HTML vindo de fora.
+function Inline({ t }: { t: string }) {
+  const pedacos = t.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return <>{pedacos.map((p, i) => p.startsWith('**') && p.endsWith('**') && p.length > 4 ? <strong key={i}>{p.slice(2, -2)}</strong>
+    : p.startsWith('`') && p.endsWith('`') && p.length > 2 ? <code key={i}>{p.slice(1, -1)}</code> : <React.Fragment key={i}>{p}</React.Fragment>)}</>;
+}
+export function Formatado({ texto }: { texto: string }) {
+  const blocos = texto.split(/```/);
+  return <>{blocos.map((b, i) => {
+    if (i % 2 === 1) {
+      const quebra = b.indexOf('\n');
+      const codigo = quebra >= 0 && /^[\w+#-]*$/.test(b.slice(0, quebra).trim()) ? b.slice(quebra + 1) : b;
+      return <pre key={i}><code>{codigo.replace(/\n$/, '')}</code></pre>;
+    }
+    return <div key={i} className="texto-livre">{b.split('\n').map((linha, j) => {
+      const h = linha.match(/^#{1,4}\s+(.*)/);
+      if (h) return <div key={j} className="md-titulo"><Inline t={h[1]} /></div>;
+      const item = linha.match(/^\s*([-*•]|\d+[.)])\s+(.*)/);
+      if (item) return <div key={j} className="md-item"><span className="md-marca">{/\d/.test(item[1]) ? item[1] : '•'}</span><span><Inline t={item[2]} /></span></div>;
+      return <div key={j}>{linha ? <Inline t={linha} /> : '\u00a0'}</div>;
+    })}</div>;
+  })}</>;
+}
 
 function tamanhoBonito(b: number) {
   if (b < 1024) return b + ' B';
@@ -15,7 +52,9 @@ function tamanhoBonito(b: number) {
 export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
   const { e, set, toast, confirmar } = useOrion();
   const [texto, setTexto] = useState('');
-  const [anexos, setAnexos] = useState<(Anexo & { url?: string })[]>([]);
+  const [anexos, setAnexos] = useState<AnexoLocal[]>([]);
+  const [pensando, setPensando] = useState<string | null>(null);
+  const parar = useRef<AbortController | null>(null);
   const [ouvindo, setOuvindo] = useState(false);
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const rec = useRef<any>(null);
@@ -25,35 +64,65 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
   const conversa = e.conversas.find(c => c.id === e.conversaAtual) || null;
   const recentes = [...e.projetos].sort((a, b) => b.editado - a.editado).slice(0, 4);
 
-  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [conversa?.msgs.length]);
+  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [conversa?.msgs.length, pensando]);
 
-  const enviar = () => {
+  const adicionar = (id: string, msgs: Msg[], titulo?: string) => set(s => {
+    let lista = s.conversas;
+    if (!lista.find(c => c.id === id)) lista = [{ id, titulo: (titulo || 'Conversa').slice(0, 48), msgs: [], editado: Date.now() }, ...lista];
+    lista = lista.map(c => c.id === id ? { ...c, msgs: [...c.msgs, ...msgs], editado: Date.now() } : c);
+    lista.sort((a, b) => b.editado - a.editado);
+    return { ...s, conversas: lista, conversaAtual: id };
+  });
+
+  const enviar = async () => {
     const t = texto.trim();
-    if (!t && anexos.length === 0) return;
-    const agora = Date.now();
-    const msgU = { id: novoId(), de: 'usuario' as const, texto: t, anexos: anexos.map(a => ({ nome: a.nome, tam: a.tam })), em: agora };
-    const msgS = { id: novoId(), de: 'sistema' as const, texto: AVISO, em: agora + 1 };
-    set(s => {
-      let lista = s.conversas;
-      let id = s.conversaAtual;
-      if (!id || !lista.find(c => c.id === id)) {
-        id = novoId();
-        const nova: Conversa = { id, titulo: (t || anexos[0]?.nome || 'Conversa').slice(0, 48), msgs: [], editado: agora };
-        lista = [nova, ...lista];
-      }
-      lista = lista.map(c => c.id === id ? { ...c, msgs: [...c.msgs, msgU, msgS], editado: agora } : c);
-      lista.sort((a, b) => b.editado - a.editado);
-      return { ...s, conversas: lista, conversaAtual: id };
-    });
+    if ((!t && anexos.length === 0) || pensando) return;
+    const id = conversa?.id || novoId();
+    const anterior = conversa?.msgs || [];
+    const msgU: Msg = { id: novoId(), de: 'usuario', texto: t, anexos: anexos.map(a => ({ nome: a.nome, tam: a.tam })), em: Date.now() };
+    const enviados = anexos;
+    adicionar(id, [msgU], t || anexos[0]?.nome);
     setTexto('');
     anexos.forEach(a => a.url && URL.revokeObjectURL(a.url));
     setAnexos([]);
+
+    const chave = lerChaveGemini();
+    if (!chave) { adicionar(id, [{ id: novoId(), de: 'sistema', texto: SEM_CHAVE, em: Date.now() }]); return; }
+
+    const turnos: Turno[] = anterior.filter(m => (m.de === 'usuario' || m.de === 'orion') && m.texto).slice(-20)
+      .map(m => ({ role: m.de === 'usuario' ? 'user' : 'model', parts: [{ text: m.texto }] }));
+    const partes: Parte[] = [];
+    const outros = enviados.filter(a => !a.dados).map(a => a.nome);
+    let pedido = t;
+    if (outros.length) pedido += `${pedido ? '\n\n' : ''}(Arquivos anexados que você ainda não consegue abrir: ${outros.join(', ')})`;
+    if (pedido) partes.push({ text: pedido });
+    enviados.filter(a => a.dados).forEach(a => partes.push({ inlineData: { mimeType: a.tipo!, data: a.dados! } }));
+    if (!partes.some(p => 'text' in p)) partes.unshift({ text: 'O que você vê nesta imagem?' });
+    turnos.push({ role: 'user', parts: partes });
+
+    const ctrl = new AbortController();
+    parar.current = ctrl;
+    setPensando(id);
+    try {
+      const r = await perguntar({ chave, modo: escolherModo(e.modo, t), nome: e.nomeAssistente, estilo: e.estilo, turnos, sinal: ctrl.signal });
+      adicionar(id, [{ id: novoId(), de: 'orion', texto: r.texto, em: Date.now(), modelo: r.modelo }]);
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') adicionar(id, [{ id: novoId(), de: 'sistema', texto: 'Resposta interrompida.', em: Date.now() }]);
+      else adicionar(id, [{ id: novoId(), de: 'sistema', texto: err instanceof ErroIA ? err.message : 'Algo deu errado ao falar com o Gemini.', em: Date.now() }]);
+    } finally {
+      setPensando(null);
+      parar.current = null;
+    }
   };
 
   const escolherArquivos = (lista: FileList | null) => {
     if (!lista) return;
-    const novos = Array.from(lista).map(f => ({ nome: f.name, tam: f.size, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined }));
-    setAnexos(a => [...a, ...novos].slice(0, 10));
+    Array.from(lista).slice(0, 10).forEach(async f => {
+      const img = /^image\/(png|jpeg|webp|heic|heif)$/.test(f.type) && f.size <= 4 * 1024 * 1024;
+      const novo: AnexoLocal = { nome: f.name, tam: f.size, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined, tipo: f.type };
+      if (img) { try { novo.dados = await lerBase64(f); } catch { /* fica só o nome */ } }
+      setAnexos(a => [...a, novo].slice(0, 10));
+    });
   };
 
   const microfone = () => {
@@ -103,7 +172,7 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
           <div className="boas-vindas">
             <Avatar tipo={e.representacao} tamanho={150} />
             <h1 className="saudacao">Olá! Como posso ajudar?</h1>
-            <p className="sub">Eu sou o {e.nomeAssistente}. Ainda estou em construção: esta é a etapa 1.</p>
+            <p className="sub">Eu sou o {e.nomeAssistente}.{lerChaveGemini() ? '' : ' Para eu responder, coloque sua chave do Gemini em Configurações → Inteligência.'}</p>
             <div className="atalhos">
               <button className="atalho" onClick={() => ir('imagens')}><LuImage /><span>Criar imagens</span></button>
               <button className="atalho" onClick={() => ir('jogos')}><LuGamepad2 /><span>Criar jogos</span></button>
@@ -132,13 +201,18 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
           <div className="mensagens">
             {conversa.msgs.map(m => (
               <div key={m.id} className={'msg ' + m.de}>
-                {m.de === 'sistema' && <div className="msg-rotulo">Aviso do sistema</div>}
-                {m.texto && <div className="msg-texto">{m.texto}</div>}
+                {m.de === 'sistema' && <div className="msg-rotulo">Aviso</div>}
+                {m.de === 'orion' && <div className="msg-rotulo">{e.nomeAssistente}{m.modelo ? <small> · {m.modelo}</small> : null}</div>}
+                {m.texto && (m.de === 'orion' ? <div className="msg-texto formatado"><Formatado texto={m.texto} /></div> : <div className="msg-texto">{m.texto}</div>)}
+                {m.de === 'sistema' && m.texto.includes('Configurações → Inteligência') && (
+                  <button className="btn msg-btn" onClick={() => { location.hash = 'config'; sessionStorage.setItem('orion_abrir', 'inteligencia'); }}><LuSettings /> Abrir Inteligência</button>
+                )}
                 {m.anexos && m.anexos.length > 0 && (
                   <div className="msg-anexos">{m.anexos.map((a, i) => <span key={i} className="chip"><LuPaperclip />{a.nome}</span>)}</div>
                 )}
               </div>
             ))}
+            {pensando === conversa.id && <div className="msg orion pensando" aria-live="polite"><div className="msg-rotulo">{e.nomeAssistente}</div><span className="pontos"><i /><i /><i /></span> Pensando…</div>}
             <div ref={fim} />
           </div>
         )}
@@ -175,7 +249,8 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
             aria-label="Mensagem"
           />
           <button className={'icone-btn ' + (ouvindo ? 'gravando' : '')} aria-label={ouvindo ? 'Parar de ouvir' : 'Falar'} onClick={microfone}>{ouvindo ? <LuMicOff /> : <LuMic />}</button>
-          <button className="icone-btn enviar" aria-label="Enviar" onClick={enviar} disabled={!texto.trim() && anexos.length === 0}><LuSend /></button>
+          {pensando ? <button className="icone-btn enviar" aria-label="Parar resposta" onClick={() => parar.current?.abort()}><LuSquare /></button>
+            : <button className="icone-btn enviar" aria-label="Enviar" onClick={enviar} disabled={!texto.trim() && anexos.length === 0}><LuSend /></button>}
         </div>
       </div>
 
