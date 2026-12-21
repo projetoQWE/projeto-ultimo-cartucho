@@ -22,7 +22,6 @@ const CATS: Cat[] = [
   { id: 'internet', nome: 'Internet', chaves: 'pesquisa automática busca google notícias atual' },
   { id: 'offline', nome: 'Modo offline', chaves: 'sem internet conexão offline' },
   { id: 'jogos', nome: 'Jogos', chaves: 'motor exportação estúdio', etapa: 8 },
-  { id: 'imagens', nome: 'Imagens', chaves: 'gerar estilo', etapa: 7 },
   { id: 'arquivos', nome: 'Arquivos', chaves: 'pdf planilhas apresentações documentos', etapa: 5 },
   { id: 'armazenamento', nome: 'Armazenamento', chaves: 'espaço dados ocupado limpar' },
   { id: 'atualizacoes', nome: 'Atualizações', chaves: 'versão novidades notas' },
@@ -35,7 +34,6 @@ const PREVISTO: Record<string, string[]> = {
   notificacoes: ['Projetos e criações concluídas', 'Tarefas em segundo plano', 'Sincronização', 'Avisos importantes'],
   sincronizacao: ['Sincronização automática ou manual', 'Aviso de alterações pendentes', 'Conversas, memória, projetos, arquivos e configurações'],
   jogos: ['Qualidade da prévia', 'Formato de exportação padrão', 'Pasta padrão dos projetos'],
-  imagens: ['Estilo padrão', 'Tamanho padrão', 'Onde salvar as imagens'],
   arquivos: ['Criar PDFs, planilhas e apresentações', 'Abrir e editar arquivos', 'Organizar pastas'],
 };
 
@@ -230,7 +228,8 @@ function Detalhe({ id, ir }: { id: string; ir: (t: Tela) => void }) {
         <ul className="lista-prevista">
           <li>Pesquisa na internet com a Busca Google, com os links usados (Configurações → Internet)</li>
           <li>O Orion responde usando a sua chave do Gemini (Configurações → Inteligência)</li>
-          <li>Ler imagens anexadas, botão para parar a resposta</li>
+          <li>Entender fotos anexadas, botão para parar a resposta</li>
+          <li>Criar imagens foi retirado (no Gemini, só funciona no plano pago)</li>
           <li>Interface completa com menu lateral no computador e menu inferior no celular</li>
           <li>Órbita Orion e personagem virtual</li>
           <li>Projetos com pastas, favoritos, renomear, duplicar, exportar e excluir</li>

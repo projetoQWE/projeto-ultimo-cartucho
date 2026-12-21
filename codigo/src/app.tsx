@@ -1,18 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LuMessageSquare, LuGamepad2, LuImage, LuFolder, LuSettings, LuUsers, LuStore, LuShield, LuListChecks, LuEllipsis, LuX, LuSquarePen } from 'react-icons/lu';
+import { LuMessageSquare, LuGamepad2, LuFolder, LuSettings, LuUsers, LuStore, LuShield, LuListChecks, LuEllipsis, LuX, LuSquarePen } from 'react-icons/lu';
 import { ProvedorOrion, useOrion } from './estado';
 import { Logo, TelaEmBreve } from './visuais';
 import { TelaConversa } from './conversa';
-import { TelaProjetos, TelaJogos, TelaImagens } from './projetos';
+import { TelaProjetos, TelaJogos } from './projetos';
 import { TelaConfig, TelaPermissoes } from './config';
 
-export type Tela = 'conversa' | 'jogos' | 'imagens' | 'projetos' | 'config' | 'permissoes' | 'tarefas' | 'comunidade' | 'marketplace';
+export type Tela = 'conversa' | 'jogos' | 'projetos' | 'config' | 'permissoes' | 'tarefas' | 'comunidade' | 'marketplace';
 
 const ITENS: { id: Tela; nome: string; icone: React.ReactNode }[] = [
   { id: 'conversa', nome: 'Conversar', icone: <LuMessageSquare /> },
   { id: 'jogos', nome: 'Criar jogos', icone: <LuGamepad2 /> },
-  { id: 'imagens', nome: 'Criar imagens', icone: <LuImage /> },
   { id: 'projetos', nome: 'Meus projetos', icone: <LuFolder /> },
   { id: 'config', nome: 'Configurações', icone: <LuSettings /> },
   { id: 'comunidade', nome: 'Comunidade', icone: <LuUsers /> },
@@ -22,8 +21,8 @@ const EXTRAS: { id: Tela; nome: string; icone: React.ReactNode }[] = [
   { id: 'permissoes', nome: 'Permissões', icone: <LuShield /> },
   { id: 'tarefas', nome: 'Tarefas', icone: <LuListChecks /> },
 ];
-const INFERIOR: Tela[] = ['conversa', 'jogos', 'imagens', 'projetos'];
-const NOMES_CURTOS: Partial<Record<Tela, string>> = { conversa: 'Conversar', jogos: 'Jogos', imagens: 'Imagens', projetos: 'Projetos' };
+const INFERIOR: Tela[] = ['conversa', 'jogos', 'projetos', 'config'];
+const NOMES_CURTOS: Partial<Record<Tela, string>> = { conversa: 'Conversar', jogos: 'Jogos', projetos: 'Projetos', config: 'Ajustes' };
 
 function lerTela(): Tela {
   const h = location.hash.replace('#', '') as Tela;
@@ -50,7 +49,6 @@ function App() {
   let conteudo: React.ReactNode;
   switch (tela) {
     case 'jogos': conteudo = <TelaJogos ir={ir} />; break;
-    case 'imagens': conteudo = <TelaImagens ir={ir} />; break;
     case 'projetos': conteudo = <TelaProjetos />; break;
     case 'config': conteudo = <TelaConfig ir={ir} />; break;
     case 'permissoes': conteudo = <TelaPermissoes />; break;

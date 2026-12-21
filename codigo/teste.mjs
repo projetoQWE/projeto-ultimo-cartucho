@@ -21,6 +21,10 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   check(await p.locator('.lateral').isVisible(), 'menu lateral visível no PC');
   check(!(await p.locator('.inferior').isVisible()), 'menu inferior escondido no PC');
   check(await p.locator('.boas-vindas svg.orbita').count() === 1, 'órbita na tela inicial');
+  check(await p.getByText('Criar imagens').count() === 0, 'sem criar imagens no PC');
+  await p.evaluate(() => location.hash = 'imagens'); await p.waitForTimeout(80);
+  check(await p.locator('.saudacao').count() === 1, 'link antigo de imagens volta para a conversa');
+  await p.evaluate(() => location.hash = 'conversa'); await p.waitForTimeout(80);
   // conversa
   await p.locator('textarea').fill('Quero fazer um jogo de pirata');
   await p.locator('[data-testid=arquivo]').setInputFiles({ name: 'mapa.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
@@ -109,7 +113,7 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   await p.waitForSelector('.boas-vindas');
   check(await p.locator('.boas-vindas svg.personagem').count() === 1, 'personagem virtual na inicial: ' + await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('orion_v1')); return s.representacao + ' conv=' + s.conversaAtual + ' bv=' + document.querySelectorAll('.boas-vindas').length; }));
   check((await p.locator('textarea').getAttribute('placeholder')).includes('Astra'), 'nome do assistente aplicado');
-  for (const t of ['jogos', 'imagens', 'comunidade', 'marketplace', 'tarefas']) {
+  for (const t of ['jogos', 'comunidade', 'marketplace', 'tarefas']) {
     await p.evaluate(h => location.hash = h, t);
     await p.waitForTimeout(80);
     check(await p.locator('.pagina h1').count() === 1, 'tela ' + t + ' abre');
@@ -137,14 +141,16 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   check(await overflow(p) <= 0, 'sem rolagem lateral em projetos');
   await p.locator('.inferior').getByText('Mais').tap();
   check(await p.locator('.folha').isVisible(), 'folha "Mais" abre');
-  await p.locator('.folha').getByText('Configurações').tap();
+  check(await p.locator('.folha').getByText('Criar imagens').count() === 0, 'criar imagens retirado do menu');
+  await p.locator('.gaveta-fundo').tap({ position: { x: 10, y: 10 } });
+  await p.locator('.inferior').getByText('Ajustes').tap();
   check(await p.locator('.config-detalhe').isHidden(), 'lista de configurações primeiro');
   await p.locator('.config-item', { hasText: 'Voz e áudio' }).tap();
   check(await p.locator('.config-lista').isHidden() && await p.locator('.config-detalhe').isVisible(), 'detalhe abre');
   check(await overflow(p) <= 0, 'sem rolagem lateral nas configurações');
   await p.getByRole('button', { name: 'Voltar' }).tap();
   check(await p.locator('.config-lista').isVisible(), 'voltar');
-  for (const t of ['jogos', 'imagens', 'permissoes', 'comunidade', 'marketplace', 'tarefas', 'conversa']) {
+  for (const t of ['jogos', 'permissoes', 'comunidade', 'marketplace', 'tarefas', 'conversa']) {
     await p.evaluate(h => location.hash = h, t);
     await p.waitForTimeout(80);
     check(await overflow(p) <= 0, 'sem rolagem lateral em ' + t);

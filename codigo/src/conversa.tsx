@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { lerChaveGemini, Msg } from './estado';
 import { perguntar, escolherModo, ErroIA, Turno, Parte } from './ia';
-import { LuMic, LuMicOff, LuPaperclip, LuSend, LuX, LuSquare, LuSettings, LuGlobe, LuHistory, LuSquarePen, LuTrash2, LuImage, LuGamepad2, LuFolder, LuZap, LuBrain, LuSparkles } from 'react-icons/lu';
+import { LuMic, LuMicOff, LuPaperclip, LuSend, LuX, LuSquare, LuSettings, LuGlobe, LuHistory, LuSquarePen, LuTrash2, LuGamepad2, LuFolder, LuZap, LuBrain, LuSparkles } from 'react-icons/lu';
 import { useOrion, novoId, tempoAtras, Anexo, Conversa } from './estado';
 import { Avatar } from './visuais';
 import type { Tela } from './app';
@@ -174,7 +174,6 @@ export function TelaConversa({ ir }: { ir: (t: Tela) => void }) {
             <h1 className="saudacao">Olá! Como posso ajudar?</h1>
             <p className="sub">Eu sou o {e.nomeAssistente}.{lerChaveGemini() ? '' : ' Para eu responder, coloque sua chave do Gemini em Configurações → Inteligência.'}</p>
             <div className="atalhos">
-              <button className="atalho" onClick={() => ir('imagens')}><LuImage /><span>Criar imagens</span></button>
               <button className="atalho" onClick={() => ir('jogos')}><LuGamepad2 /><span>Criar jogos</span></button>
               <button className="atalho" onClick={() => ir('projetos')}><LuFolder /><span>Meus projetos</span></button>
             </div>

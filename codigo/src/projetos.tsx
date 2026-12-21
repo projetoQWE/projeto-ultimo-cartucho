@@ -32,7 +32,7 @@ function NovoProjeto({ tipoFixo, aoCriar }: { tipoFixo?: TipoProjeto; aoCriar?: 
       <input value={nome} onChange={ev => setNome(ev.target.value)} placeholder="Nome do projeto" aria-label="Nome do projeto" maxLength={60} />
       {!tipoFixo && (
         <select value={tipo} onChange={ev => setTipo(ev.target.value as TipoProjeto)} aria-label="Tipo do projeto">
-          {(Object.keys(NOME_TIPO) as TipoProjeto[]).map(t => <option key={t} value={t}>{NOME_TIPO[t]}</option>)}
+          {(Object.keys(NOME_TIPO) as TipoProjeto[]).filter(t => t !== 'imagem').map(t => <option key={t} value={t}>{NOME_TIPO[t]}</option>)}
         </select>
       )}
       <button className="btn primario" type="submit"><LuPlus /> Criar</button>
@@ -79,7 +79,7 @@ export function TelaProjetos() {
 
   const filtros: { id: typeof filtro; nome: string }[] = [
     { id: 'todos', nome: 'Todos' }, { id: 'favoritos', nome: 'Favoritos' }, { id: 'jogo', nome: 'Jogos' },
-    { id: 'imagem', nome: 'Imagens' }, { id: 'codigo', nome: 'Código' }, { id: 'documento', nome: 'Documentos' },
+    { id: 'codigo', nome: 'Código' }, { id: 'documento', nome: 'Documentos' },
   ];
 
   return (
@@ -152,28 +152,6 @@ export function TelaJogos({ ir }: { ir: (t: Tela) => void }) {
       <h2 className="secao">Exportação <EmBreve etapa={8} /></h2>
       <p className="sub">Navegador, computador, APK para Android e projeto completo em ZIP.</p>
       {jogos.length > 0 && (<><h2 className="secao">Seus jogos</h2><ul className="lista-simples">{jogos.map(j => <li key={j.id}><button onClick={() => ir('projetos')}>{j.nome}<small>{tempoAtras(j.editado)}</small></button></li>)}</ul></>)}
-    </div>
-  );
-}
-
-export function TelaImagens({ ir }: { ir: (t: Tela) => void }) {
-  const recursos = ['Gerar imagens por descrição', 'Editar fotografias', 'Transformar estilos visuais', 'Criar personagens', 'Criar cenários', 'Criar objetos', 'Artes para jogos'];
-  return (
-    <div className="pagina">
-      <header className="pag-topo">
-        <div className="pag-icone"><LuImage /></div>
-        <div><h1>Criar imagens</h1><p className="sub">Por descrição ou a partir das suas fotos.</p></div>
-      </header>
-      <div className="cartao aviso-etapa">
-        <EmBreve etapa={7} />
-        <p>A geração de imagens precisa de um serviço de IA na nuvem e ainda não está ligada.</p>
-        <div className="campo-desativado"><input disabled placeholder="Descreva a imagem que você quer…" aria-label="Descrição da imagem (em breve)" /><button className="btn" disabled>Gerar</button></div>
-      </div>
-      <h2 className="secao">O que vai dar para fazer</h2>
-      <ul className="lista-prevista">{recursos.map(r => <li key={r}>{r}</li>)}</ul>
-      <h2 className="secao">Organizar em projetos</h2>
-      <p className="sub">Já funciona: crie um projeto de imagens para guardar suas criações.</p>
-      <NovoProjeto tipoFixo="imagem" aoCriar={() => ir('projetos')} />
     </div>
   );
 }

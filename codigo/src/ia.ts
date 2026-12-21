@@ -35,10 +35,10 @@ export type Fonte = { titulo: string; url: string };
 export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancado'; nome: string; estilo: string; turnos: Turno[]; sinal?: AbortSignal; internet?: boolean }): Promise<{ texto: string; modelo: string; fontes: Fonte[]; pesquisou: boolean }> {
   let internet = !!opts.internet;
   const instrucao =
-    `Você é ${opts.nome}, o assistente do Orion AI, um app que conversa, pesquisa, programa, cria imagens e ajuda a criar jogos. ` +
+    `Você é ${opts.nome}, o assistente do Orion AI, um app que conversa, pesquisa, programa, entende fotos e ajuda a criar jogos. ` +
     'Responda sempre em português do Brasil, com clareza e sem enrolar. ' +
     (ESTILOS[opts.estilo] || ESTILOS.adaptavel) +
-    ' Se não souber algo, diga que não sabe. Você ainda não consegue gerar imagens.';
+    ' Se não souber algo, diga que não sabe. Você não gera nem desenha imagens; se pedirem, explique isso com gentileza e ofereça descrever a imagem em palavras ou escrever um pedido (prompt) para outra ferramenta.';
   const sobreInternet = (on: boolean) => on
     ? ' Você pode pesquisar na internet com a Busca Google: use quando a pergunta precisar de informação atual (notícias, preços, placares, datas, clima, lançamentos).'
     : ' A pesquisa na internet está desligada; se precisar de informação atual, avise que ela pode estar desatualizada.';

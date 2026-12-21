@@ -33,7 +33,6 @@ export const ACOES: Acao[] = [
   { id: 'criar', nome: 'Criar arquivos e pastas', desc: 'Criar arquivos novos dentro de um projeto', irreversivel: false, padrao: 'auto' },
   { id: 'editar', nome: 'Editar código e elementos', desc: 'Mudar código, mapas, personagens e itens', irreversivel: false, padrao: 'auto' },
   { id: 'pesquisar', nome: 'Pesquisar na internet', desc: 'Buscar informações atualizadas', irreversivel: false, padrao: 'auto' },
-  { id: 'imagens', nome: 'Gerar imagens', desc: 'Criar imagens (gasta a cota diária)', irreversivel: false, padrao: 'pedir' },
   { id: 'tarefas', nome: 'Tarefas em segundo plano', desc: 'Começar trabalhos longos sozinho', irreversivel: false, padrao: 'pedir' },
   { id: 'exportar', nome: 'Exportar projetos', desc: 'Baixar o projeto como arquivo', irreversivel: false, padrao: 'pedir' },
   { id: 'excluir', nome: 'Excluir arquivos ou projetos', desc: 'Apagar algo para sempre', irreversivel: true, padrao: 'pedir' },
