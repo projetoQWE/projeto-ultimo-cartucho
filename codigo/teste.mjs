@@ -171,10 +171,11 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   const { p, erros, ctx } = await sessao('ia', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   let modo = 'ok', pedidos = [];
   await p.route('https://generativelanguage.googleapis.com/**', async r => {
-    const u = r.request().url(); pedidos.push({ u, corpo: r.request().postDataJSON(), chave: r.request().headers()['x-goog-api-key'] });
+    const corpo0 = r.request().postDataJSON() || {}; const u = r.request().url(); pedidos.push({ u, corpo: r.request().postDataJSON(), chave: r.request().headers()['x-goog-api-key'] });
     if (modo === 'lento') { await new Promise(x => setTimeout(x, 3000)); }
     if (modo === '404' && u.includes('3.5')) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     if (modo === 'chave') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } }) });
+    if (modo === 'cotaBusca' && corpo0.tools) return r.fulfill({ status: 429, contentType: 'application/json', body: '{}' });
     if (modo === 'cota') return r.fulfill({ status: 429, contentType: 'application/json', body: '{}' });
     const corpo = r.request().postDataJSON();
     if (modo === 'semBusca' && corpo.tools) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Search grounding is not supported.' } }) });
@@ -236,10 +237,16 @@ const overflow = p => p.evaluate(() => { const m = document.querySelector('.prin
   await p.waitForFunction(n => document.querySelectorAll('.msg.orion:not(.pensando)').length === n + 1, antes2);
   check(pedidos.at(-1).u.includes('2.5') && !!pedidos.at(-1).corpo.tools, 'usa modelo reserva que aceita pesquisa');
   check((await p.locator('.msg.orion:not(.pensando)').last().locator('.fonte').count()) === 1, 'resposta com fontes pelo modelo reserva');
+  // cota de pesquisa acabou: não tenta outros modelos com pesquisa
+  modo = 'cotaBusca';
+  const n0 = pedidos.length, antes3 = await p.locator('.msg.orion:not(.pensando)').count();
+  await p.locator('textarea').fill('notícia de hoje'); await p.locator('textarea').press('Enter');
+  await p.waitForFunction(n => document.querySelectorAll('.msg.orion:not(.pensando)').length === n + 1, antes3);
+  check(pedidos.length - n0 === 2, 'cota de pesquisa: só 2 pedidos (1 com pesquisa, 1 sem)');
   // 404 -> modelo reserva
   modo = '404';
   await p.locator('textarea').fill('teste reserva'); await p.locator('textarea').press('Enter');
-  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 6);
+  await p.waitForFunction(() => document.querySelectorAll('.msg.orion:not(.pensando)').length === 7);
   check((await p.locator('.msg.orion:not(.pensando)').last().innerText()).includes('2.5'), 'usa modelo reserva se o novo não existir');
   // chave inválida
   modo = 'chave';

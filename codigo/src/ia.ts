@@ -33,6 +33,8 @@ export function escolherModo(modo: 'auto' | 'rapido' | 'avancado', texto: string
 export type Fonte = { titulo: string; url: string };
 
 // Modelos que costumam aceitar a pesquisa no Google no plano gratuito, tentados quando o principal recusa.
+// Quando o Google diz que a cota acabou, não adianta tentar outros modelos: só gastaria mais cota.
+const COTA_PESQUISA = 'a cota de pesquisa do Google acabou por agora';
 const RESERVA_PESQUISA = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
 export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancado'; nome: string; estilo: string; turnos: Turno[]; sinal?: AbortSignal; internet?: boolean }): Promise<{ texto: string; modelo: string; fontes: Fonte[]; pesquisou: boolean; semInternet?: string }> {
@@ -69,7 +71,7 @@ export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancad
       const msg: string = j?.error?.message || '';
       if (r.status === 400 && /api key|API_KEY/i.test(msg)) throw new ErroIA('A chave do Gemini não é válida. Confira em Configurações → Inteligência.', 'chave');
       if (comPesquisa && (r.status === 429 || r.status === 400 || (r.status === 403 && /search|ground|tool/i.test(msg))))
-        return { ok: false, recusouPesquisa: true, erro: null, motivo: r.status === 429 ? 'a cota de pesquisa acabou por agora' : (msg || `erro ${r.status}`).slice(0, 140) };
+        return { ok: false, recusouPesquisa: true, erro: null, motivo: r.status === 429 ? COTA_PESQUISA : (msg || `erro ${r.status}`).slice(0, 140) };
       if (r.status === 429) throw new ErroIA('A cota gratuita do Gemini acabou por agora. Espere um pouco e tente de novo.', 'cota');
       if (r.status === 401 || r.status === 403) throw new ErroIA('A chave do Gemini foi recusada. Confira em Configurações → Inteligência.', 'chave');
       return { ok: false, recusouPesquisa: false, erro: new ErroIA(msg ? `O Gemini respondeu com erro: ${msg}` : `O Gemini respondeu com erro ${r.status}.`, 'outro') };
@@ -97,7 +99,7 @@ export async function perguntar(opts: { chave: string; modo: 'rapido' | 'avancad
     for (const modelo of fila) {
       const t = await tentar(modelo, 'ligada');
       if (t.ok) return { texto: t.texto, modelo: t.modelo, fontes: t.fontes, pesquisou: true };
-      if (t.recusouPesquisa) motivo = t.motivo; else if (t.erro) ultimo = t.erro;
+      if (t.recusouPesquisa) { motivo = t.motivo; if (motivo === COTA_PESQUISA) break; } else if (t.erro) ultimo = t.erro;
     }
   }
   // 2) Sem pesquisa.
